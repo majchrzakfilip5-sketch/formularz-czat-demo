@@ -36,8 +36,15 @@ export const dzienMiesiaca = (dzien: string) =>
 export const nazwaDnia = (dzien: string) => DNI[dzienTygodnia(dzien)];
 export const skrotDnia = (dzien: string) => DNI_KROTKO[dzienTygodnia(dzien)];
 export const opisTerminu = (t: Termin) => `${nazwaDnia(t.dzien)}, ${dzienMiesiaca(t.dzien)}, ${godzina(t.start)}`;
+/** Wolne godziny, które nie nachodzą na podane wizyty. */
+export const bezWizyt = (wolne: Termin[], wizyty: Termin[]) =>
+  wolne.filter((w) => !wizyty.some((z) => z.dzien === w.dzien && Math.abs(z.start - w.start) < CZAS_WIZYTY));
+
 export const tenSam = (a: Termin | null, b: Termin | null) =>
   a !== null && b !== null && a.dzien === b.dzien && a.start === b.start;
+
+export const minutyMiedzy = (od: Termin, dokad: Termin) =>
+  Math.round((data(dokad.dzien).getTime() - data(od.dzien).getTime()) / 60_000) + dokad.start - od.start;
 
 const SWIETA_STALE = ["01-01", "01-06", "05-01", "05-03", "08-15", "11-01", "11-11", "12-24", "12-25", "12-26"];
 

@@ -41,8 +41,8 @@ export function Siatka({ dni, dzis, className = "", children }: Props) {
       {dni.flatMap((d) => {
         const [od, dokad] = godzinyOtwarcia(d) ?? [OTWARCIE, OTWARCIE];
         return [
-          od > OTWARCIE && <Zamkniete key={`${d}-przed`} styl={miejsce(dni, { dzien: d, start: OTWARCIE }, od)} />,
-          dokad < ZAMKNIECIE && <Zamkniete key={`${d}-po`} styl={miejsce(dni, { dzien: d, start: dokad }, ZAMKNIECIE)} />,
+          od > OTWARCIE && <Nieczynne key={`${d}-przed`} krotko styl={miejsce(dni, { dzien: d, start: OTWARCIE }, od)} />,
+          dokad < ZAMKNIECIE && <Nieczynne key={`${d}-po`} styl={miejsce(dni, { dzien: d, start: dokad }, ZAMKNIECIE)} />,
         ];
       })}
       {children}
@@ -50,4 +50,9 @@ export function Siatka({ dni, dzis, className = "", children }: Props) {
   );
 }
 
-const Zamkniete = ({ styl }: { styl: CSSProperties }) => <span aria-hidden="true" style={styl} className="niedostepne" />;
+/** Klinika jest zamknięta: bez kreskowania, żeby nie wyglądało jak zajęte. W wąskiej kolumnie napis stoi pionowo. */
+const Nieczynne = ({ styl, krotko }: { styl: CSSProperties; krotko?: boolean }) => (
+  <span aria-hidden="true" style={styl} className="@container grid min-w-0 place-items-center overflow-hidden text-xs leading-none text-cichy">
+    <span className={krotko ? "@max-[4rem]:hidden" : "@max-[4rem]:[writing-mode:vertical-rl]"}>nieczynne</span>
+  </span>
+);

@@ -9,6 +9,7 @@
     "lint": "eslint",
     "test:alarm": "node scripts/test-alarm.ts",
     "test:terminy": "node scripts/test-terminy.ts",
+    "test:zasady": "node scripts/test-zasady.ts",
     "test:rozmowy": "node scripts/test-rozmowy.ts"
   },
   "dependencies": {

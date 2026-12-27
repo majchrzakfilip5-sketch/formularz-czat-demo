@@ -9,9 +9,9 @@ import { Rozmowa } from "@/components/Rozmowa";
 import detal from "../../public/studio/detal.webp";
 
 const WIZYTA = [
-  ["Opisujesz problem", "Wystarczy jedno zdanie i kilka krótkich odpowiedzi.", ""],
-  ["Wybierasz godzinę", "Widzisz wolne terminy i od razu masz miejsce w kalendarzu.", "lg:ml-[12%]"],
-  ["Poznajesz plan i cenę", "Dentysta zna już Twoją sprawę. Leczenie zaczyna się dopiero, gdy się na nie zgodzisz.", "lg:ml-[24%]"],
+  ["Opisujesz problem", "Wystarczy jedno zdanie i kilka krótkich odpowiedzi.", ""],
+  ["Wybierasz godzinę", "Widzisz wolne terminy i od razu masz miejsce w kalendarzu.", "lg:ml-[12%]"],
+  ["Poznajesz plan i cenę", "Dentysta zna już Twoją sprawę. Leczenie zaczyna się dopiero, gdy się na nie zgodzisz.", "lg:ml-[24%]"],
 ];
 
 export default function Strona() {
@@ -61,7 +61,7 @@ export default function Strona() {
           <h2 className="max-w-[12ch] text-[clamp(2.75rem,8vw,8.5rem)] leading-[0.95] tracking-[-0.045em]">Wolisz od&nbsp;razu napisać?</h2>
           <PrzyciskWizyty className="mt-10 md:mt-14" />
           <div className="mt-24 grid gap-x-16 gap-y-5 text-sm text-na-scenie-2 md:mt-40 md:grid-cols-[2fr_1fr]">
-            <p className="max-w-[44ch]">Strona demonstracyjna. Ta klinika nie istnieje, a ceny i wizyty w kalendarzu są przykładowe.</p>
+            <p className="max-w-[44ch]">Strona demonstracyjna. Ta klinika nie istnieje, a&nbsp;ceny i&nbsp;wizyty w&nbsp;kalendarzu są przykładowe.</p>
             <p>
               pon.-pt. 8:00-20:00
               <br />

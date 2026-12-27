@@ -178,11 +178,11 @@ export function odpowiedzZeScenariusza(wiadomosci: Wiadomosc[], znany: Lead = PU
     .reduce((s, krok, i) => krok.zapisz(odpowiedzi[i], s), sciezka.start(pierwsza));
 
   if (czyAlarm(kolejne.at(-1) ?? pierwsza)) {
-    return { reply: ODPOWIEDZ_ALARMU, ...stan, pilnosc: "pilne", podpowiedzi: [DOKONCZ], stage: "alarm" };
+    return { reply: ODPOWIEDZ_ALARMU, ...stan, pilnosc: "pilne", podpowiedzi: [DOKONCZ], terminy: [], stage: "alarm" };
   }
   const krok = sciezka.kroki[odpowiedzi.length];
   if (!krok || (krok.oTermin && znany.preferowanyTermin)) {
-    return { reply: sciezka.koniec, ...stan, podpowiedzi: [], stage: "termin" };
+    return { reply: sciezka.koniec, ...stan, podpowiedzi: [], terminy: [], stage: "termin" };
   }
-  return { reply: krok.reply, ...stan, podpowiedzi: krok.podpowiedzi, stage: "rozmowa" };
+  return { reply: krok.reply, ...stan, podpowiedzi: krok.podpowiedzi, terminy: [], stage: "rozmowa" };
 }

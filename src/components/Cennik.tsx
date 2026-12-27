@@ -5,14 +5,14 @@ import { przejdzDoRozmowy } from "./przejdz";
 
 /** Zdanie to pierwsza wiadomość pacjenta, gdy zaczyna rozmowę od wybranej usługi. */
 const USLUGI: { nazwa: string; opis: string; cena: string; zdanie: string }[] = [
-  { nazwa: "Wizyta z bólem", opis: "W najbliższym wolnym terminie", cena: "od 250 zł", zdanie: "Boli mnie ząb" },
-  { nazwa: "Przegląd i higienizacja", opis: "Kontrola, usunięcie kamienia i osadu", cena: "350 zł", zdanie: "Chcę zrobić przegląd i higienizację" },
-  { nazwa: "Leczenie kanałowe", opis: "Pod mikroskopem, w znieczuleniu", cena: "od 1200 zł", zdanie: "Potrzebuję leczenia kanałowego" },
-  { nazwa: "Bonding, jeden ząb", opis: "Poprawa kształtu i koloru", cena: "od 600 zł", zdanie: "Chcę poprawić wygląd zębów, myślę o bondingu" },
+  { nazwa: "Wizyta z bólem", opis: "W najbliższym wolnym terminie", cena: "od 250 zł", zdanie: "Boli mnie ząb" },
+  { nazwa: "Przegląd i higienizacja", opis: "Kontrola, usunięcie kamienia i osadu", cena: "350 zł", zdanie: "Chcę zrobić przegląd i higienizację" },
+  { nazwa: "Leczenie kanałowe", opis: "Pod mikroskopem, w znieczuleniu", cena: "od 1200 zł", zdanie: "Potrzebuję leczenia kanałowego" },
+  { nazwa: "Bonding, jeden ząb", opis: "Poprawa kształtu i koloru", cena: "od 600 zł", zdanie: "Chcę poprawić wygląd zębów, myślę o bondingu" },
   { nazwa: "Licówka porcelanowa", opis: "Cienka warstwa na przód zęba", cena: "od 2200 zł", zdanie: "Chcę poprawić wygląd zębów, myślę o licówkach" },
-  { nazwa: "Implant z koroną", opis: "W miejsce brakującego zęba", cena: "od 6500 zł", zdanie: "Brakuje mi zęba, chcę zapytać o implant" },
-  { nazwa: "Pierwsza wizyta dziecka", opis: "Spokojnie i bez pośpiechu", cena: "200 zł", zdanie: "Chcę umówić pierwszą wizytę dziecka" },
-  { nazwa: "Konsultacja", opis: "Badanie i plan leczenia z ceną", cena: "200 zł", zdanie: "Chcę umówić konsultację" },
+  { nazwa: "Implant z koroną", opis: "W miejsce brakującego zęba", cena: "od 6500 zł", zdanie: "Brakuje mi zęba, chcę zapytać o implant" },
+  { nazwa: "Pierwsza wizyta dziecka", opis: "Spokojnie i bez pośpiechu", cena: "200 zł", zdanie: "Chcę umówić pierwszą wizytę dziecka" },
+  { nazwa: "Konsultacja", opis: "Badanie i plan leczenia z ceną", cena: "200 zł", zdanie: "Chcę umówić konsultację" },
 ];
 
 export function Cennik() {

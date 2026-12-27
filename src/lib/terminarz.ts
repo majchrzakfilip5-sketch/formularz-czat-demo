@@ -1,27 +1,27 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
-import {
-  DNI_W_WIDOKU, dniOtwarte, dopasujTerminy, grafik, OSTATNI_WIDOK, terazWWarszawie, wolneTerminy, type Blok, type Termin,
-} from "./kalendarz.ts";
-import type { Stan } from "./magazyn.ts";
-import { wizytyPrzykladowe } from "./przyklady.ts";
-
-export type Terminarz = { teraz: Termin; dni: string[]; zajete: Blok[]; wolne: Termin[] };
+import { useMemo, useSyncExternalStore } from "react";
+import { bezWizyt, dopasujTerminy, tenSam, type Termin } from "./kalendarz.ts";
+import { useRozmowa, type Stan } from "./magazyn.ts";
+import { ulozTerminarz, type Terminarz } from "./przyklady.ts";
 
 // Strona jest budowana wcześniej, więc dzisiejszą datę poznajemy dopiero w przeglądarce.
 let pamiec: Terminarz | null = null;
-function terminarz(): Terminarz {
-  if (pamiec) return pamiec;
-  const teraz = terazWWarszawie();
-  const dni = dniOtwarte(teraz, DNI_W_WIDOKU * OSTATNI_WIDOK);
-  const zajete = grafik(dni, wizytyPrzykladowe(teraz));
-  return (pamiec = { teraz, dni, zajete, wolne: wolneTerminy(dni, zajete, teraz) });
-}
+const terminarz = () => (pamiec ??= ulozTerminarz());
 
 const bezZmian = () => () => {};
-export const useTerminarz = () => useSyncExternalStore(bezZmian, terminarz, () => null);
 
-/** Trzy godziny pasujące do rozmowy. Pojawiają się dopiero, gdy wiadomo już, o co chodzi. */
-export const propozycje = (t: Terminarz | null, s: Stan): Termin[] =>
-  t && s.etap === "termin" && !s.termin ? dopasujTerminy(s.lead.preferowanyTermin, t.wolne, t.teraz.dzien) : [];
+/** Kalendarz kliniki bez godzin, które pacjent już zajął swoimi wizytami. */
+export function useTerminarz(): Terminarz | null {
+  const t = useSyncExternalStore(bezZmian, terminarz, () => null);
+  const { wizyty } = useRozmowa();
+  return useMemo(() => t && { ...t, wolne: bezWizyt(t.wolne, wizyty.map((w) => w.termin)) }, [t, wizyty]);
+}
+
+/** Do trzech wolnych godzin pokazanych jako przyciski: wskazane przez asystenta albo dopasowane do prośby. */
+export function propozycje(t: Terminarz | null, s: Stan): Termin[] {
+  if (!t || s.kontakt) return [];
+  const wskazane = t.wolne.filter((w) => !tenSam(w, s.termin) && s.terminy.some((x) => tenSam(x, w)));
+  if (wskazane.length) return wskazane;
+  return s.etap === "termin" && !s.termin ? dopasujTerminy(s.lead.preferowanyTermin, t.wolne, t.teraz.dzien) : [];
+}

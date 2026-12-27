@@ -1,11 +1,17 @@
 # Klinika
 
-Proste demo: strona zmyślonej kliniki stomatologicznej, na której formularz z jednym polem zamienia się w rozmowę z asystentem AI.
+Demo: strona zmyślonej kliniki stomatologicznej, na której formularz z jednym polem zamienia się w rozmowę z asystentem AI, a rozmowa kończy się wizytą w kalendarzu dentysty.
+
+![Strona pacjenta: ząb z rentgenem pod kursorem, rozmowa i kalendarz z wolnymi godzinami](docs/strona.jpg)
 
 - `/` to widok pacjenta: strona, rozmowa, kalendarz z wolnymi godzinami i zapis na wizytę
 - `/panel` to widok kliniki: ten sam kalendarz z notatkami dla dentysty
 
-Imię, telefon i zgłoszenie zostają w przeglądarce (`sessionStorage`). Nie trafiają do modelu, na serwer ani do Telegrama.
+![Panel kliniki: kalendarz dentysty i notatka z rozmowy z pacjentką](docs/panel.jpg)
+
+Zbudowane w Next.js 16, React 19, TypeScript i Tailwind 4. Ząb rysuje własny shader w WebGL.
+
+Imię, telefon i umówione wizyty zostają w przeglądarce (`sessionStorage`). Do modelu trafia tylko treść rozmowy, wybrana godzina i lista wolnych godzin, a do Telegrama temat, pilność i godzina wizyty.
 
 ## Uruchomienie
 
@@ -20,8 +26,21 @@ Testy, przy działającym `npm run dev`:
 
 ```bash
 npm run test:alarm     # wykrywanie nagłych objawów, bez sieci
+npm run test:terminy   # kalendarz i dopasowanie godzin, bez sieci
+npm run test:zasady    # zasady umawiania, bez sieci
 npm run test:rozmowy   # rozmowy na lokalnym API
 ```
+
+## Zasady umawiania
+
+Pilnuje ich kod w `src/lib/zasady.ts`, nie sam prompt, więc działają z każdym modelem.
+
+- Wolne godziny liczy kod. Model dostaje listę i może tylko wskazać pozycje z niej, a godzina spoza listy nie trafia na ekran.
+- Proponowane godziny są przyciskami. Kliknięcie robi to samo, co kliknięcie w kalendarzu.
+- Gdy godzina jest wybrana, asystent o nią nie pyta: zadaje od 1 do 3 pytań i przechodzi do kontaktu.
+- Godzinę można zmienić w każdej chwili, bez utraty rozmowy i wpisanych danych.
+- Przy bólu 7 lub więcej i godzinie dalszej niż doba strona proponuje najwcześniejszą wolną, a wybrana zostaje, jeśli pacjent nic nie zmieni.
+- Wizyta powstaje dopiero po podaniu kontaktu. Wtedy zajmuje godzinę i pojawia się w panelu, także po rozpoczęciu nowej rozmowy.
 
 ## Klucze
 

@@ -23,7 +23,7 @@ export function Umowione({ stan }: { stan: Stan }) {
       <p className="mt-5 max-w-[48ch] text-na-scenie-2">
         Dentysta przeczyta przed wizytą: {notatka(stan.lead).join(" ")}
       </p>
-      <p className="mt-3 max-w-[48ch] text-na-scenie-2">To demo, więc ta wizyta istnieje tylko w Twojej przeglądarce.</p>
+      <p className="mt-3 max-w-[48ch] text-na-scenie-2">To demo, więc ta wizyta istnieje tylko w&nbsp;Twojej przeglądarce.</p>
       <Link href="/panel" className="przycisk mt-8">
         Zobacz, co widzi dentysta
       </Link>

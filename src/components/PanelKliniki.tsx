@@ -4,30 +4,26 @@ import { useRef, useState, ViewTransition } from "react";
 import { DNI_W_WIDOKU, dzienMiesiaca, godzina, nazwaDnia, opisTerminu, OSTATNI_WIDOK, type Blok } from "@/lib/kalendarz";
 import { useRozmowa } from "@/lib/magazyn";
 import { notatka, polaNotatki } from "@/lib/opis";
-import { jakoBlok, wizytyZRozmow, type Wizyta } from "@/lib/przyklady";
+import { jakoBlok, wizytyZRozmow } from "@/lib/przyklady";
+import type { Wizyta } from "@/lib/schemat";
 import { useTerminarz } from "@/lib/terminarz";
 import { miejsce, Siatka } from "./Siatka";
 
-const WLASNA = "wlasna";
-
 export function PanelKliniki() {
-  const stan = useRozmowa();
+  const { wizyty } = useRozmowa();
   const t = useTerminarz();
   const [wybraneId, setWybraneId] = useState<string | null>(null);
   const [reczny, setReczny] = useState<number | null>(null);
   const szczegoly = useRef<HTMLElement>(null);
 
   const przyklady = t ? wizytyZRozmow(t.teraz) : [];
-  const wlasna: Wizyta | null =
-    stan.kontakt && stan.termin
-      ? { id: WLASNA, ...stan.kontakt, lead: stan.lead, pilnosc: stan.pilnosc, termin: stan.termin, rozmowa: stan.wiadomosci }
-      : null;
-  const zRozmow = wlasna ? [wlasna, ...przyklady] : przyklady;
+  const wlasne = wizyty.toReversed();
+  const zRozmow = [...wlasne, ...przyklady];
   const wybrana = zRozmow.find((w) => w.id === wybraneId) ?? zRozmow[0];
 
-  const nr = reczny ?? (t && wlasna ? Math.max(0, Math.floor(t.dni.indexOf(wlasna.termin.dzien) / DNI_W_WIDOKU)) : 0);
+  const nr = reczny ?? (t && wlasne[0] ? Math.max(0, Math.floor(t.dni.indexOf(wlasne[0].termin.dzien) / DNI_W_WIDOKU)) : 0);
   const dni = t?.dni.slice(nr * DNI_W_WIDOKU, (nr + 1) * DNI_W_WIDOKU) ?? [];
-  const bloki = [...(t?.zajete ?? []), ...(wlasna ? [jakoBlok(wlasna)] : [])]
+  const bloki = [...(t?.zajete ?? []), ...wlasne.map(jakoBlok)]
     .filter((b) => dni.includes(b.dzien))
     .sort((a, b) => a.dzien.localeCompare(b.dzien) || a.start - b.start);
 
@@ -136,13 +132,13 @@ export function PanelKliniki() {
       </div>
 
       <article ref={szczegoly} aria-live="polite" className="min-w-0 scroll-mt-6">
-        {wybrana && <Szczegoly key={wybrana.id} wizyta={wybrana} />}
+        {wybrana && <Szczegoly key={wybrana.id} wizyta={wybrana} wlasna={wizyty.includes(wybrana)} />}
       </article>
     </div>
   );
 }
 
-function Szczegoly({ wizyta }: { wizyta: Wizyta }) {
+function Szczegoly({ wizyta, wlasna }: { wizyta: Wizyta; wlasna: boolean }) {
   const pola = [{ nazwa: "Telefon", wartosc: wizyta.telefon }, ...polaNotatki(wizyta.lead, wizyta.pilnosc)];
   return (
     <div className="animate-wejscie">
@@ -150,7 +146,7 @@ function Szczegoly({ wizyta }: { wizyta: Wizyta }) {
       <p className="mt-3 text-cichy">
         {opisTerminu(wizyta.termin)}
         <br />
-        {wizyta.id === WLASNA ? "Twoja wizyta" : "Przykładowa wizyta"}
+        {wlasna ? "Twoja wizyta" : "Przykładowa wizyta"}
       </p>
       <p className="mt-7 text-2xl leading-snug font-medium tracking-tight break-words">{notatka(wizyta.lead).join(" ")}</p>
       <dl className="mt-7 grid gap-y-2.5 text-sm">

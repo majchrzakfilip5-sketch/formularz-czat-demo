@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { KOMUNIKAT_ALARMU } from "@/lib/alarm";
-import { dzienMiesiaca, godzina, nazwaDnia, opisTerminu } from "@/lib/kalendarz";
+import { dzienMiesiaca, godzina, nazwaDnia, opisTerminu, type Termin } from "@/lib/kalendarz";
 import {
   ileOdPacjenta, krokWizyty, odNowa, przejdzDoTerminu, sprobujPonownie, useRozmowa, wrocDoRozmowy, wybierzTermin, wyslij,
   zmienTermin,
@@ -10,10 +10,13 @@ import {
 import { zebrane } from "@/lib/opis";
 import { LIMIT_WIADOMOSCI, LIMIT_ZNAKOW } from "@/lib/schemat";
 import { propozycje, useTerminarz } from "@/lib/terminarz";
+import { wczesniejszyTermin } from "@/lib/zasady";
 import { Kontakt } from "./Kontakt";
 import { Umowione } from "./Umowione";
 
 const STARTOWE = ["Od wczoraj boli mnie ząb", "Chcę poprawić wygląd zębów", "Dawno nie było mnie u dentysty"];
+
+const PUSTE_DANE = { imie: "", telefon: "" };
 
 const PYTANIE = "text-[1.6rem] leading-[1.15] tracking-tight text-na-scenie md:text-4xl md:leading-[1.12]";
 
@@ -22,6 +25,7 @@ export function Rozmowa() {
   const terminarz = useTerminarz();
   const { wiadomosci, czeka, blad, termin } = stan;
   const [tekst, setTekst] = useState("");
+  const [dane, setDane] = useState(PUSTE_DANE);
 
   const sekcja = useRef<HTMLDivElement>(null);
   const lista = useRef<HTMLDivElement>(null);
@@ -33,6 +37,7 @@ export function Rozmowa() {
   const trwa = wiadomosci.length > 0;
   const krok = krokWizyty(stan);
   const pasujace = propozycje(terminarz, stan);
+  const wczesniej = krok === "kontakt" && terminarz ? wczesniejszyTermin(stan, terminarz.wolne, terminarz.teraz) : null;
   const postep = zebrane(stan.lead);
   const moznaWrocic = ileOdPacjenta(stan) < LIMIT_WIADOMOSCI;
 
@@ -83,11 +88,12 @@ export function Rozmowa() {
       onClick={() =>
         dzialanie(() => {
           setTekst("");
+          setDane(PUSTE_DANE);
           odNowa();
         })
       }
     >
-      Zacznij od nowa
+      {krok === "umowione" ? "Umów kolejną wizytę" : "Zacznij od nowa"}
     </button>
   );
 
@@ -111,7 +117,7 @@ export function Rozmowa() {
       <div
         ref={lista}
         className={`relative -mr-3 overflow-y-auto overscroll-contain pr-3 [scrollbar-width:thin] ${
-          krok === "rozmowa" && !trwa ? "" : "max-h-[min(36rem,calc(100svh-13rem))]"
+          krok === "kontakt" || (krok === "rozmowa" && !trwa) ? "" : "max-h-[min(36rem,calc(100svh-13rem))]"
         }`}
       >
         <label
@@ -164,6 +170,14 @@ export function Rozmowa() {
                     <span className="sr-only">Wybrana godzina: </span>
                     {opisTerminu(termin)}
                   </p>
+                  {wczesniej && (
+                    <div className="mt-5 grid animate-wejscie gap-3">
+                      <p className="max-w-[44ch] text-na-scenie-2">
+                        Przy takim bólu możesz przyjść wcześniej. Oto najbliższa wolna godzina, ale wybrana też może zostać.
+                      </p>
+                      <PrzyciskGodziny termin={wczesniej} wybierz={() => dzialanie(() => wybierzTermin(wczesniej))} />
+                    </div>
+                  )}
                   <p className={`mt-5 animate-wejscie ${PYTANIE}`}>Na kogo zapisać wizytę?</p>
                 </>
               )}
@@ -179,8 +193,11 @@ export function Rozmowa() {
                 </button>
               </div>
             )}
-            {krok === "rozmowa" && !czeka && !blad && stan.podpowiedzi.length > 0 && (
+            {krok === "rozmowa" && !czeka && !blad && (stan.podpowiedzi.length > 0 || pasujace.length > 0) && (
               <div className="mt-6 grid animate-wejscie gap-2">
+                {pasujace.map((t) => (
+                  <PrzyciskGodziny key={opisTerminu(t)} termin={t} wybierz={() => dzialanie(() => wybierzTermin(t))} />
+                ))}
                 {stan.podpowiedzi.map((p) => (
                   <button key={p} type="button" className="odpowiedz" onClick={() => wyslijTekst(p, true)}>
                     {p}
@@ -191,18 +208,12 @@ export function Rozmowa() {
             {krok === "termin" && !blad && (
               <div className="mt-6 grid animate-wejscie gap-2">
                 {pasujace.map((t, i) => (
-                  <button
+                  <PrzyciskGodziny
                     key={opisTerminu(t)}
-                    type="button"
-                    data-fokus={i === 0 || undefined}
-                    className="odpowiedz"
-                    onClick={() => dzialanie(() => wybierzTermin(t))}
-                  >
-                    <span>
-                      {nazwaDnia(t.dzien)}, {dzienMiesiaca(t.dzien)}
-                    </span>
-                    <span className="text-2xl font-medium tracking-tight tabular-nums">{godzina(t.start)}</span>
-                  </button>
+                    termin={t}
+                    fokus={i === 0}
+                    wybierz={() => dzialanie(() => wybierzTermin(t))}
+                  />
                 ))}
                 <p className="mt-2 text-sm text-na-scenie-2">
                   Każdą inną wolną godzinę możesz kliknąć w kalendarzu.{" "}
@@ -214,7 +225,9 @@ export function Rozmowa() {
                 </p>
               </div>
             )}
-            {krok === "kontakt" && <Kontakt zmienGodzine={() => dzialanie(zmienTermin)} umow={dzialanie} />}
+            {krok === "kontakt" && (
+              <Kontakt dane={dane} ustaw={setDane} zmienGodzine={() => dzialanie(zmienTermin)} umow={dzialanie} />
+            )}
           </div>
         </div>
       </div>
@@ -273,5 +286,17 @@ export function Rozmowa() {
         </div>
       )}
     </div>
+  );
+}
+
+/** Wolna godzina w rozmowie. Kliknięcie robi dokładnie to samo, co kliknięcie jej w kalendarzu. */
+function PrzyciskGodziny({ termin, wybierz, fokus }: { termin: Termin; wybierz: () => void; fokus?: boolean }) {
+  return (
+    <button type="button" data-fokus={fokus || undefined} data-godzina className="odpowiedz" onClick={wybierz}>
+      <span>
+        {nazwaDnia(termin.dzien)}, {dzienMiesiaca(termin.dzien)}
+      </span>
+      <span className="text-2xl font-medium tracking-tight tabular-nums">{godzina(termin.start)}</span>
+    </button>
   );
 }

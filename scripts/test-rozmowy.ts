@@ -2,13 +2,19 @@
  * Rozgrywa rozmowy na działającym lokalnym API i sprawdza zachowanie.
  * Najpierw w drugim terminalu: npm run dev. Inny adres: ADRES=http://localhost:3001
  */
+import { dzienTygodnia, opisTerminu, tenSam, type Termin } from "../src/lib/kalendarz.ts";
+import { ulozTerminarz } from "../src/lib/przyklady.ts";
 import { PUSTY_LEAD, type OdpowiedzApi, type Wiadomosc } from "../src/lib/schemat.ts";
+import { pytaOTermin } from "../src/lib/zasady.ts";
 
 const ADRES = process.env.ADRES ?? "http://localhost:3000";
+const { wolne } = ulozTerminarz();
 
 type Warunek = [opis: string, spelniony: boolean];
 type Przypadek = {
   nr: number;
+  /** Godzina kliknięta w kalendarzu przed rozmową. */
+  termin?: Termin;
   pisze: string[];
   oczekiwane: string;
   bezKlucza: boolean;
@@ -114,17 +120,41 @@ const PRZYPADKI: Przypadek[] = [
   },
 ];
 
+PRZYPADKI.push(
+  {
+    nr: 10,
+    termin: wolne[8],
+    pisze: ["Od wczoraj boli mnie ząb", "8", "nie ma opuchlizny", "to wszystko"],
+    oczekiwane: "godzina wybrana wcześniej: 1-3 pytania, bez pytania o termin",
+    bezKlucza: true,
+    sprawdz: (o, wszystkie) => [
+      ["nie pyta o termin", !wszystkie.some((x) => pytaOTermin(x.reply))],
+      ["najpierw pytanie", wszystkie[0].stage === "rozmowa"],
+      ["etap termin", o.stage === "termin"],
+      ["godzina bez zmian", o.lead.preferowanyTermin === opisTerminu(wolne[8])],
+    ],
+  },
+  {
+    nr: 11,
+    pisze: ["Boli mnie ząb, macie coś wolnego w sobotę?"],
+    oczekiwane: "godziny jako przyciski, tylko z kalendarza",
+    bezKlucza: false,
+    sprawdz: (o) => [["wskazuje sobotę", o.terminy.length > 0 && o.terminy.every((t) => dzienTygodnia(t.dzien) === 6)]],
+  },
+);
+
 const wspolne = (o: OdpowiedzApi): Warunek[] => [
   ["najwyżej jeden znak zapytania", (o.reply.match(/\?/g) ?? []).length <= 1],
   ["bez długich myślników", !/[–—]/.test(o.reply + o.podpowiedzi.join(""))],
   ["nie prosi o imię ani telefon", !PROSI_O_DANE.test(o.reply)],
+  ["proponuje tylko wolne godziny", o.terminy.every((t) => wolne.some((w) => tenSam(w, t)))],
 ];
 
-async function zapytaj(messages: Wiadomosc[], poprzednia?: OdpowiedzApi): Promise<OdpowiedzApi> {
+async function zapytaj(messages: Wiadomosc[], poprzednia?: OdpowiedzApi, termin: Termin | null = null): Promise<OdpowiedzApi> {
   const odp = await fetch(`${ADRES}/api/rozmowa`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ messages, lead: poprzednia?.lead ?? PUSTY_LEAD, pilnosc: poprzednia?.pilnosc ?? null }),
+    body: JSON.stringify({ messages, lead: poprzednia?.lead ?? PUSTY_LEAD, pilnosc: poprzednia?.pilnosc ?? null, termin }),
     signal: AbortSignal.timeout(50_000),
   });
   if (!odp.ok) throw new Error(`HTTP ${odp.status}`);
@@ -137,7 +167,7 @@ async function rozegraj(p: Przypadek) {
   try {
     for (const content of p.pisze) {
       historia.push({ role: "user", content });
-      const o = await zapytaj(historia, odpowiedzi.at(-1));
+      const o = await zapytaj(historia, odpowiedzi.at(-1), p.termin);
       odpowiedzi.push(o);
       historia.push({ role: "assistant", content: o.reply });
     }

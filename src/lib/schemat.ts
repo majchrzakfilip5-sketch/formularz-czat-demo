@@ -28,6 +28,11 @@ export const NAZWY_PILNOSCI: Record<Pilnosc, string> = {
   planowe: "planowe",
 };
 
+export const terminSchema = z.object({
+  dzien: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  start: z.number().int().min(0).max(1439),
+});
+
 const pole = z.string().trim().max(400).nullable();
 
 export const leadSchema = z.object({
@@ -64,6 +69,12 @@ export const odpowiedzModeluSchema = z.object({
     .array(z.string().trim())
     .nullish()
     .transform((lista) => (lista ?? []).filter((p) => p && p.length <= 40).slice(0, 3)),
+  /** Godziny wskazane z listy wolnych, w zapisie "2026-12-30 14:30". Serwer sprawdza każdą. */
+  terminy: z
+    .array(z.string())
+    .nullish()
+    .catch(null)
+    .transform((lista) => (lista ?? []).map((t) => t.trim().replace(/ 0(?=\d:)/, " "))),
   stage: etapSchema,
 });
 export type OdpowiedzModelu = z.infer<typeof odpowiedzModeluSchema>;
@@ -73,6 +84,7 @@ export const odpowiedzApiSchema = z.object({
   lead: leadSchema,
   pilnosc: pilnoscSchema.nullable(),
   podpowiedzi: z.array(z.string()),
+  terminy: z.array(terminSchema),
   stage: etapSchema,
   tryb: z.enum(["ai", "przykladowy"]),
 });
@@ -84,6 +96,18 @@ export const wiadomoscSchema = z.discriminatedUnion("role", [
 ]);
 export type Wiadomosc = z.infer<typeof wiadomoscSchema>;
 
+/** Wizyta umówiona przez rozmowę, z kontaktem i notatką dla dentysty. */
+export const wizytaSchema = z.object({
+  id: z.string(),
+  imie: z.string(),
+  telefon: z.string(),
+  lead: leadSchema,
+  pilnosc: pilnoscSchema.nullable(),
+  termin: terminSchema,
+  rozmowa: z.array(wiadomoscSchema),
+});
+export type Wizyta = z.infer<typeof wizytaSchema>;
+
 export const zapytanieSchema = z.strictObject({
   messages: z
     .array(wiadomoscSchema)
@@ -93,16 +117,16 @@ export const zapytanieSchema = z.strictObject({
     .refine((m) => m.filter((w) => w.role === "user").length <= LIMIT_WIADOMOSCI),
   lead: leadSchema,
   pilnosc: pilnoscSchema.nullable(),
+  /** Godzina wybrana już w kalendarzu. */
+  termin: terminSchema.nullable(),
+  /** Godziny wcześniej umówionych wizyt tego pacjenta. Serwer ich nie zna, bo zostają w przeglądarce. */
+  zajete: z.array(terminSchema).max(200).default([]),
 });
 
 export const powiadomienieSchema = z.strictObject({
   temat: tematSchema.nullable(),
   pilnosc: pilnoscSchema.nullable(),
   termin: z.string().trim().min(1).max(LIMIT_TERMINU),
-});
-export const terminSchema = z.object({
-  dzien: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  start: z.number().int().min(0).max(1439),
 });
 
 /** Nowa wartość nadpisuje starą, ale null ani pusty tekst nigdy niczego nie kasują. */

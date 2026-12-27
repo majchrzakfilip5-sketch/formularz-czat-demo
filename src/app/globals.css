@@ -186,22 +186,10 @@
     padding-left: 1.6rem;
     color: var(--color-na-guziku);
   }
-  /* Zajęte albo nieczynne: kreskowanie z wygładzonym brzegiem, żeby skos nie miał schodków. */
-  .niedostepne {
-    display: flex;
-    min-width: 0;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
+  /* Zajęte: kreskowanie z wygładzonym brzegiem, żeby skos nie miał schodków. */
+  .zajete {
     border-radius: 3px;
     background: repeating-linear-gradient(135deg, transparent 0 4px, var(--color-kreska) 5px 5.6px, transparent 6.6px 8px);
-    font-size: var(--text-xs);
-    line-height: 1;
-    color: var(--color-cichy);
-  }
-  .niedostepne > span {
-    background: var(--color-tlo);
-    padding: 0.15rem 0.3rem;
   }
   .odnosnik {
     text-decoration: underline;

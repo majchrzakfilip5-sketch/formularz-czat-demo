@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Hanken_Grotesk } from "next/font/google";
 import "./globals.css";
 
@@ -8,11 +8,20 @@ const hanken = Hanken_Grotesk({
   display: "swap",
 });
 
+const domena = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+const title = "Klinika. Wizyta u dentysty umówiona w rozmowie";
+const description =
+  "Strona demonstracyjna zmyślonej kliniki stomatologicznej. Jedno pytanie, krótka rozmowa i wizyta w kalendarzu dentysty.";
+
 export const metadata: Metadata = {
-  title: "Klinika. Wizyta u dentysty umówiona w rozmowie",
-  description:
-    "Strona demonstracyjna zmyślonej kliniki stomatologicznej. Jedno pytanie, krótka rozmowa i wizyta w kalendarzu dentysty.",
+  metadataBase: new URL(domena ? `https://${domena}` : "http://localhost:3000"),
+  title,
+  description,
+  openGraph: { title, description, siteName: "Klinika", locale: "pl_PL", type: "website" },
+  twitter: { card: "summary_large_image" },
 };
+
+export const viewport: Viewport = { themeColor: "#bfc3c7" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

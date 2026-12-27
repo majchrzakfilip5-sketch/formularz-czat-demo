@@ -86,7 +86,7 @@ export function KalendarzPacjenta() {
         </div>
       </div>
       <p className="mt-1 min-h-6 pl-1 text-sm text-cichy sm:pl-0">
-        {dni.length > 0 && `Od ${dzienMiesiaca(dni[0])}.${kontakt ? "" : " Zielone godziny są wolne."}`}
+        {dni.length > 0 && `Od ${dzienMiesiaca(dni[0])}.${kontakt ? "" : " Zielone godziny są wolne, reszta zajęta."}`}
       </p>
 
       <div
@@ -115,9 +115,7 @@ export function KalendarzPacjenta() {
       <Siatka dni={dni} dzis={t?.teraz.dzien ?? null} className="mt-4 min-h-[calc(3.1rem+24*(var(--rzad)+2px))]">
         {t &&
           zajetePrzedzialy(dni, t.wolne).map((z) => (
-            <span key={`${z.dzien}-${z.start}`} aria-hidden="true" style={miejsce(dni, z, z.koniec)} className="niedostepne">
-              {z.koniec - z.start >= CZAS_WIZYTY && <span className="max-sm:hidden">zajęte</span>}
-            </span>
+            <span key={`${z.dzien}-${z.start}`} aria-hidden="true" style={miejsce(dni, z, z.koniec)} className="zajete" />
           ))}
         {t?.wolne
           .filter((w) => dni.includes(w.dzien) && !tenSam(w, termin))

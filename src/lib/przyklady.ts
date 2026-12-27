@@ -1,15 +1,8 @@
-import { CZAS_WIZYTY, dniOtwarte, dzienTygodnia, type Blok, type Termin } from "./kalendarz.ts";
-import { NAZWY_TEMATOW, PUSTY_LEAD, type Lead, type Pilnosc, type Wiadomosc } from "./schemat.ts";
-
-export type Wizyta = {
-  id: string;
-  imie: string;
-  telefon: string;
-  lead: Lead;
-  pilnosc: Pilnosc | null;
-  termin: Termin;
-  rozmowa: Wiadomosc[];
-};
+import {
+  CZAS_WIZYTY, DNI_W_WIDOKU, dniOtwarte, dzienTygodnia, grafik, OSTATNI_WIDOK, terazWWarszawie, wolneTerminy, type Blok,
+  type Termin,
+} from "./kalendarz.ts";
+import { NAZWY_TEMATOW, PUSTY_LEAD, type Wiadomosc, type Wizyta } from "./schemat.ts";
 
 const rozmowa = (...teksty: string[]): Wiadomosc[] =>
   teksty.map((content, i) => ({ role: i % 2 === 0 ? "user" : "assistant", content }));
@@ -128,3 +121,12 @@ export const jakoBlok = (w: Wizyta): Blok => ({
 });
 
 export const wizytyPrzykladowe = (teraz: Termin): Blok[] => wizytyZRozmow(teraz).map(jakoBlok);
+
+export type Terminarz = { teraz: Termin; dni: string[]; zajete: Blok[]; wolne: Termin[] };
+
+/** Jedno źródło wolnych godzin: z tej samej listy korzysta kalendarz na stronie i asystent na serwerze. */
+export function ulozTerminarz(teraz: Termin = terazWWarszawie()): Terminarz {
+  const dni = dniOtwarte(teraz, DNI_W_WIDOKU * OSTATNI_WIDOK);
+  const zajete = grafik(dni, wizytyPrzykladowe(teraz));
+  return { teraz, dni, zajete, wolne: wolneTerminy(dni, zajete, teraz) };
+}

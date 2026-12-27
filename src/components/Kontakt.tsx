@@ -6,11 +6,18 @@ import { umowWizyte } from "@/lib/magazyn";
 const poprawneImie = (v: string) => v.trim().length >= 2;
 const poprawnyTelefon = (v: string) => /^(\+48)?\d{9}$/.test(v.replace(/\s/g, ""));
 
-type Props = { zmienGodzine: () => void; umow: (co: () => void) => void };
+export type DaneKontaktowe = { imie: string; telefon: string };
 
-export function Kontakt({ zmienGodzine, umow }: Props) {
-  const [imie, setImie] = useState("");
-  const [telefon, setTelefon] = useState("");
+type Props = {
+  /** Trzymane w rozmowie, żeby zmiana godziny nie kasowała wpisanych danych. */
+  dane: DaneKontaktowe;
+  ustaw: (dane: DaneKontaktowe) => void;
+  zmienGodzine: () => void;
+  umow: (co: () => void) => void;
+};
+
+export function Kontakt({ dane, ustaw, zmienGodzine, umow }: Props) {
+  const { imie, telefon } = dane;
   const [sprawdzone, setSprawdzone] = useState(false);
 
   const bledy = {
@@ -29,18 +36,15 @@ export function Kontakt({ zmienGodzine, umow }: Props) {
   return (
     <form onSubmit={wyslij} noValidate className="mt-6 animate-wejscie px-0.5 pb-1">
       <div className="grid gap-4 sm:grid-cols-2">
-        <Pole nazwa="imie" etykieta="Imię" wartosc={imie} ustaw={setImie} blad={bledy.imie} fokus />
-        <Pole nazwa="telefon" etykieta="Telefon" typ="tel" wartosc={telefon} ustaw={setTelefon} blad={bledy.telefon} />
+        <Pole nazwa="imie" etykieta="Imię" wartosc={imie} ustaw={(v) => ustaw({ ...dane, imie: v })} blad={bledy.imie} fokus />
+        <Pole nazwa="telefon" etykieta="Telefon" typ="tel" wartosc={telefon} ustaw={(v) => ustaw({ ...dane, telefon: v })} blad={bledy.telefon} />
       </div>
       <p className="mt-4 text-na-scenie-2">
         To demo, więc nie podawaj prawdziwych danych.{" "}
         <button
           type="button"
           className="odnosnik text-na-scenie"
-          onClick={() => {
-            setImie("Anna Testowa");
-            setTelefon("500 000 000");
-          }}
+          onClick={() => ustaw({ imie: "Anna Testowa", telefon: "500 000 000" })}
         >
           Wstaw przykładowe dane
         </button>

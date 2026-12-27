@@ -15,7 +15,10 @@ import {
   scalLead,
   terminSchema,
   wiadomoscSchema,
+  wizytaSchema,
+  type Wizyta,
 } from "./schemat.ts";
+import { pytaOTermin } from "./zasady.ts";
 
 /**
  * Jedyna rozmowa na stronie. Żyje w pamięci i w sessionStorage tej karty.
@@ -26,6 +29,7 @@ const stanSchema = z.object({
   lead: leadSchema,
   pilnosc: pilnoscSchema.nullable(),
   podpowiedzi: z.array(z.string()),
+  terminy: z.array(terminSchema),
   etap: etapSchema.exclude(["alarm"]),
   termin: terminSchema.nullable(),
   alarm: z.boolean(),
@@ -33,7 +37,8 @@ const stanSchema = z.object({
   czeka: z.boolean(),
   blad: z.boolean(),
   kontakt: z.object({ imie: z.string(), telefon: z.string() }).nullable(),
-  wyslano: z.number().nullable(),
+  /** Umówione wizyty. Zostają w kalendarzu także wtedy, gdy zaczyna się nowa rozmowa. */
+  wizyty: z.array(wizytaSchema).default([]),
 });
 export type Stan = z.infer<typeof stanSchema>;
 
@@ -43,6 +48,7 @@ const START: Stan = {
   lead: PUSTY_LEAD,
   pilnosc: null,
   podpowiedzi: [],
+  terminy: [],
   etap: "rozmowa",
   termin: null,
   alarm: false,
@@ -50,7 +56,7 @@ const START: Stan = {
   czeka: false,
   blad: false,
   kontakt: null,
-  wyslano: null,
+  wizyty: [],
 };
 
 let stan: Stan | null = null;
@@ -96,13 +102,14 @@ export const ileOdPacjenta = (s: Stan) => s.wiadomosci.filter((w) => w.role === 
 async function zapytaj() {
   zapytanie?.abort();
   const moje = (zapytanie = new AbortController());
-  ustaw({ czeka: true, blad: false, podpowiedzi: [] });
-  const { wiadomosci, lead, pilnosc } = pobierz();
+  ustaw({ czeka: true, blad: false, podpowiedzi: [], terminy: [] });
+  const { wiadomosci, lead, pilnosc, termin, wizyty } = pobierz();
+  const zajete = wizyty.map((w) => w.termin);
   try {
     const odp = await fetch("/api/rozmowa", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages: wiadomosci, lead, pilnosc }),
+      body: JSON.stringify({ messages: wiadomosci, lead, pilnosc, termin, zajete }),
       signal: AbortSignal.any([moje.signal, AbortSignal.timeout(50_000)]),
     });
     if (!odp.ok) throw new Error("odpowiedz");
@@ -116,6 +123,7 @@ async function zapytaj() {
       lead: scalLead(obecny.lead, o.lead),
       pilnosc: alarm ? "pilne" : (o.pilnosc ?? obecny.pilnosc),
       podpowiedzi: doTerminu ? [] : o.podpowiedzi,
+      terminy: o.terminy,
       etap: doTerminu ? "termin" : "rozmowa",
       alarm,
       przykladowy: o.tryb === "przykladowy",
@@ -148,15 +156,24 @@ export function zacznijOd(tekst: string) {
 
 export const sprobujPonownie = () => void zapytaj();
 
-export const przejdzDoTerminu = () => ustaw({ etap: "termin", blad: false, podpowiedzi: [] });
+export const przejdzDoTerminu = () => ustaw({ etap: "termin", blad: false, podpowiedzi: [], terminy: [] });
 
 export const wrocDoRozmowy = () => ustaw({ etap: "rozmowa" });
 
-/** Godzinę można wybrać w każdej chwili, także przed pierwszym słowem. Wtedy rozmowa już o nią nie pyta. */
+/**
+ * Jedyny sposób wyboru godziny: z przycisku w rozmowie i z kalendarza, w każdej chwili aż do zapisu.
+ * Rozmowa toczy się dalej. Jeśli asystent właśnie czekał na godzinę, wybór jest odpowiedzią.
+ */
 export function wybierzTermin(termin: Termin) {
-  const { lead, kontakt } = pobierz();
-  if (kontakt) return;
-  ustaw({ termin, lead: { ...lead, preferowanyTermin: opisTerminu(termin) } });
+  const s = pobierz();
+  if (s.kontakt) return;
+  const ostatnia = s.wiadomosci.at(-1);
+  const czekalNaGodzine =
+    s.etap === "rozmowa" && ostatnia?.role === "assistant" && (s.terminy.length > 0 || pytaOTermin(ostatnia.content));
+  ustaw({ termin, terminy: [], lead: { ...s.lead, preferowanyTermin: opisTerminu(termin) } });
+  // Odpowiedź w drodze nie zna jeszcze tej godziny i mogłaby o nią zapytać, więc prosimy o nową.
+  if (s.czeka) void zapytaj();
+  else if (czekalNaGodzine) wyslij(opisTerminu(termin));
 }
 
 /** Przed rozmową cofa też prośbę o termin, inaczej asystent już by o nią nie zapytał. */
@@ -168,14 +185,22 @@ export function zmienTermin() {
 export function odNowa() {
   zapytanie?.abort();
   zapytanie = null;
-  ustaw(START);
+  ustaw({ ...START, wizyty: pobierz().wizyty });
 }
 
 export function umowWizyte(kontakt: { imie: string; telefon: string }) {
-  const { lead, pilnosc, wiadomosci, termin } = pobierz();
+  const { lead, pilnosc, wiadomosci, termin, wizyty } = pobierz();
   if (!termin) return;
   const opis = lead.opis ?? wiadomosci[0]?.content.slice(0, 400) ?? null;
-  ustaw({ kontakt, lead: { ...lead, opis }, wyslano: Date.now() });
+  const wizyta: Wizyta = {
+    ...kontakt,
+    id: `wlasna-${wizyty.length + 1}`,
+    lead: { ...lead, opis },
+    pilnosc,
+    termin,
+    rozmowa: wiadomosci,
+  };
+  ustaw({ kontakt, lead: wizyta.lead, wizyty: [...wizyty, wizyta] });
   // Tylko temat, pilność i godzina. Wynik nie ma wpływu na to, co widzi pacjent.
   fetch("/api/powiadom", {
     method: "POST",
