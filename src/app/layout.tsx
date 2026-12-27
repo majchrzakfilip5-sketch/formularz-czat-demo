@@ -1,0 +1,23 @@
+import type { Metadata } from "next";
+import { Hanken_Grotesk } from "next/font/google";
+import "./globals.css";
+
+const hanken = Hanken_Grotesk({
+  variable: "--font-hanken",
+  subsets: ["latin", "latin-ext"],
+  display: "swap",
+});
+
+export const metadata: Metadata = {
+  title: "Klinika. Wizyta u dentysty umówiona w rozmowie",
+  description:
+    "Strona demonstracyjna zmyślonej kliniki stomatologicznej. Jedno pytanie, krótka rozmowa i wizyta w kalendarzu dentysty.",
+};
+
+export default function RootLayout({ children }: LayoutProps<"/">) {
+  return (
+    <html lang="pl" className={`${hanken.variable} antialiased`}>
+      <body className="font-sans">{children}</body>
+    </html>
+  );
+}
