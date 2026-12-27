@@ -6,7 +6,7 @@ import { KalendarzPacjenta } from "@/components/KalendarzPacjenta";
 import { Naglowek } from "@/components/Naglowek";
 import { PrzyciskWizyty } from "@/components/PrzyciskWizyty";
 import { Rozmowa } from "@/components/Rozmowa";
-import detal from "../../public/studio/detal.webp";
+import lusterko from "../../public/studio/wizyta.webp";
 
 const WIZYTA = [
   ["Opisujesz problem", "Wystarczy jedno zdanie i kilka krótkich odpowiedzi.", ""],
@@ -50,7 +50,7 @@ export default function Strona() {
                   </li>
                 ))}
               </ol>
-              <Image src={detal} alt="Zbliżenie na guzki porcelanowego zęba" unoptimized className="aspect-[7/8] w-full rounded object-cover" />
+              <Image src={lusterko} alt="Porcelanowy ząb, a nad nim lusterko dentystyczne z odbiciem jego powierzchni" unoptimized className="aspect-[7/8] w-full rounded object-cover" />
             </div>
           </div>
         </section>

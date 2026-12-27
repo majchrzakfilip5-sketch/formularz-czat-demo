@@ -34,7 +34,7 @@ async function czekaj() { const s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 
 const tex = (p, n, i, t) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(gl.getUniformLocation(p, n), i); };
 let ile = 0;
 window.licz = async (k) => {
-  const t0 = performance.now(), w = k.szklo ? '#define SZKLO' : '';
+  const t0 = performance.now(), w = (k.szklo ? '#define SZKLO\n' : '') + (k.uLus ? '#define LUSTERKO\n' : '');
   const prog = (programy[w] ??= program(zrodlo.replace('#define SWIATEL 5', '#define SWIATEL 5\n' + w))); bufory(k.w, k.h);
   gl.viewport(0, 0, W, H); gl.bindFramebuffer(gl.FRAMEBUFFER, B.fbSuma); gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT);
   gl.useProgram(prog); const u = (n) => gl.getUniformLocation(prog, n);
@@ -42,6 +42,7 @@ window.licz = async (k) => {
   for (const n of ['uKam','uKadr','uZab']) gl.uniform4fv(u(n), k[n]);
   for (const n of ['uTlo','uPokoj']) gl.uniform3fv(u(n), k[n]);
   gl.uniform4fv(u('uSw'), k.uSw.flat());
+  if (k.uLus) gl.uniform4fv(u('uLus'), k.uLus.flat());
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.enable(gl.SCISSOR_TEST);
   const KAF = Math.ceil(W / 6); let wPaczce = 0, t1 = performance.now();
   for (let i = 0; i < k.probki; i++) for (let y = 0; y < H; y += KAF) for (let x = 0; x < W; x += KAF) {

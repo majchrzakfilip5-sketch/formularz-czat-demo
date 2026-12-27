@@ -126,7 +126,7 @@ export function Rozmowa() {
             trwa ? "text-base tracking-normal text-na-scenie-2" : "pb-[0.18em] text-[clamp(2.25rem,4.9vw,4.75rem)] leading-none tracking-[-0.04em]"
           }`}
         >
-          Co Cię sprowadza?
+          W czym Ci pomóc?
         </label>
         {!trwa && termin && (
           <p className="mt-4 animate-wejscie text-na-scenie-2">

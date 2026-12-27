@@ -60,7 +60,7 @@ Nowe zdjęcia, w folderze z zainstalowanym `playwright-core`:
 ```bash
 export PLAYWRIGHT=/folder/z/playwright-core
 node render/studio.mjs 3840 130 /tmp/zdjecia porcelana poziom,pion 2560
-node render/studio.mjs 2100 130 /tmp/zdjecia porcelana detal 1400
+node render/studio.mjs 2100 130 /tmp/zdjecia porcelana wizyta 1400
 MASKA=1 node render/studio.mjs 2560 32 /tmp/zdjecia porcelana poziom,pion
 node render/pakuj.mjs /tmp/zdjecia
 ```

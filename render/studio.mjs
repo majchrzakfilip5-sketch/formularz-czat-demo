@@ -1,4 +1,4 @@
-// Zdjęcia do hero: ten sam ząb w porcelanie (dwa ustawienia świateł) i ze szkła.
+// Zdjęcia do hero: ten sam ząb w porcelanie (dwa ustawienia świateł) i ze szkła. Do sekcji o wizycie: ząb z lusterkiem.
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -37,11 +37,18 @@ export const SKLAD = {
   grafit: { A: [1, 0.22, 0.26, 1.2, 1.5, 1], B: [0.24, 0.22, 1.1, 0.7, 1.5, 1], S: [0.8, 0.1, 0.5, 1.3, 1.6, 1.4], eksp: 0.6 },
   kobalt: { A: [1, 0.22, 0.28, 1.1, 1.3, 1], B: [0.26, 0.22, 1.1, 0.6, 1.3, 1], S: [0.7, 0.1, 0.45, 1.1, 1.3, 1.2], eksp: 0.62 },
 };
+/** Tafla ustawiona tak, żeby kamera widziała w niej koronę od góry. */
+function lusterko(c, promien, elewacja, odl, wysCelu, trzonek) {
+  const norm = (v) => v.map((x) => x / Math.hypot(...v)), KORONA = [0, 0.30, 0];
+  const oko = [0, wysCelu + odl * Math.sin(elewacja), odl * Math.cos(elewacja)];
+  const a = norm(oko.map((v, i) => v - c[i])), b = norm(KORONA.map((v, i) => v - c[i]));
+  return [[...c, promien], [...norm(a.map((v, i) => v + b[i])), 0], [...norm(trzonek), 3.2]];
+}
 /** Poziomy na komputer: ząb z prawej. Pionowy na telefon: ząb pod tekstem. */
 const KADRY = {
   poziom: { prop: 9 / 16, uKam: [6.4, 0.13, 0.26, 0.142], uKadr: [0.76, -0.10, 5.6, 0.03], uZab: [0.85, 0.26, -2.6, 0], uSw: SWIATLA },
   pion: { prop: 16 / 9, uKam: [6.4, 0.13, 0.26, 0.235], uKadr: [0.02, -0.42, 5.6, 0.03], uZab: [0.85, 0.26, -2.6, 0], uSw: SWIATLA },
-  detal: { prop: 8 / 7, uKam: [6.4, 0.30, 0.62, 0.068], uKadr: [0.05, -0.30, 6.05, 0.05], uZab: [0.85, 0.26, -2.6, 0], uSw: SWIATLA },
+  wizyta: { prop: 8 / 7, uKam: [6.4, 0.60, 0.16, 0.205], uKadr: [0, 0, 6.3, 0.03], uZab: [0.85, 0.26, -2.6, 0], uSw: SWIATLA, uLus: lusterko([0.20, 1.17, -0.60], 0.62, 0.16, 6.4, 0.60, [0.72, 0.62, 0.12]) },
 };
 
 /** PLAYWRIGHT=folder node render/studio.mjs <szerokość> <próbki> <folder> <kolory> <kadry> <szerokość wyniku> */
@@ -54,7 +61,7 @@ const s3 = readFileSync(join(TU, 'scena3.glsl'), 'utf8');
 const ksztalty = s3.slice(s3.indexOf('// ---------- klocki'), s3.indexOf('// ---------- siekacz'));
 await p.evaluate(([a, c]) => window.start(a, c), [readFileSync(join(TU, 'studio.glsl'), 'utf8').replace('//KSZTALTY', ksztalty), readFileSync(join(TU, 'odszum.glsl'), 'utf8')]);
 const nadpis = JSON.parse(process.env.KADR ?? '{}');
-for (const kolor of ktore.split(',')) for (const kadr of kadry.split(',')) for (const szklo of process.env.SZKLO ? [true] : kadr === 'detal' ? [false] : [false, true]) {
+for (const kolor of ktore.split(',')) for (const kadr of kadry.split(',')) for (const szklo of process.env.SZKLO ? [true] : kadr === 'wizyta' ? [false] : [false, true]) {
   const { prop, ...k } = { ...KADRY[kadr], ...nadpis }, w = kadr === 'pion' ? Math.round(+szer * 0.5) : +szer, h = Math.round(w * prop / 2) * 2;
   const ms = await p.evaluate((k) => window.licz(k), { ...k, ...KOLORY[kolor], szklo, w, h, probki: szklo ? Math.round(+probki * 1.5) : +probki });
   if (process.env.MASKA) {

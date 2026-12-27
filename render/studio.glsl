@@ -13,6 +13,7 @@ uniform vec4 uZab;      // obrót, pochylenie, podłoga, obrót kamery
 uniform vec3 uTlo;      // kolor kartonu w tle
 uniform vec3 uPokoj;    // światło otoczenia
 uniform vec4 uSw[SWIATEL * 3];
+uniform vec4 uLus[3];   // lusterko: środek i promień, kierunek tafli, kierunek trzonka i jego długość
 layout(location = 0) out vec4 w0;
 layout(location = 1) out vec4 w1;
 layout(location = 2) out vec4 w2;
@@ -149,6 +150,47 @@ bool karton(vec3 ro, vec3 rd, out float t, out vec3 n) {
   return t < 1e8;
 }
 
+// ---------- lusterko dentystyczne ----------
+#ifdef LUSTERKO
+float lusterko(vec3 p) {
+  vec3 n = uLus[1].xyz, q = p - uLus[0].xyz, os = uLus[2].xyz;
+  float R = uLus[0].w, h = dot(q, n), r = length(q - h * n);
+  vec2 k = vec2(r - R, abs(h + 0.035) - 0.035);
+  float tarcza = min(max(k.x, k.y), 0.0) + length(max(k, 0.0));
+  float rant = length(vec2(r - R, h + 0.028)) - 0.040;
+  // trzonek: cienka szyjka wychodzi z rantu i przechodzi w grubszy uchwyt z rowkami
+  vec3 a = q + n * 0.035 - normalize(os - dot(os, n) * n) * R;
+  float t = clamp(dot(a, os), 0.0, uLus[2].w);
+  float gr = mix(0.036, 0.068, smoothstep(0.42, 0.62, t));
+  gr -= 0.007 * smoothstep(0.72, 0.76, t) * smoothstep(0.35, 0.75, 0.5 + 0.5 * cos(t * 95.0));
+  float trzon = (length(a - os * t) - gr) * 0.85;
+  return smin(min(tarcza, rant), trzon, 0.03);
+}
+bool marszL(vec3 ro, vec3 rd, float tmax, out float t) {
+  t = 0.0;
+  for (int i = min(uProbka, 0); i < 130; i++) {
+    float d = lusterko(ro + rd * t);
+    if (d < 0.0004) return true;
+    t += d;
+    if (t > min(tmax, 14.0)) return false;
+  }
+  return false;
+}
+vec3 normalnaL(vec3 p) {
+  vec3 n = vec3(0.0);
+  for (int i = min(uProbka, 0); i < 4; i++) {
+    vec3 k = 2.0 * vec3(float(((i + 3) >> 1) & 1), float((i >> 1) & 1), float(i & 1)) - 1.0;
+    n += k * lusterko(p + k * 0.0008);
+  }
+  return normalize(n);
+}
+// szkło lusterka, bez rantu
+bool tafla(vec3 p) {
+  vec3 q = p - uLus[0].xyz; float h = dot(q, uLus[1].xyz);
+  return h > -0.004 && length(q - h * uLus[1].xyz) < uLus[0].w - 0.026;
+}
+#endif
+
 // ---------- światła ----------
 struct Sw { vec3 c, u, v; float e; };
 Sw swiatlo(int i) { return Sw(uSw[i * 3].xyz, uSw[i * 3 + 1].xyz, uSw[i * 3 + 2].xyz, uSw[i * 3].w); }
@@ -186,6 +228,9 @@ vec4 pierwsza = vec4(0.0);
 // przepuszczalność na drodze do światła
 float cien(vec3 p, vec3 d, float tm) {
   float t;
+#ifdef LUSTERKO
+  if (marszL(p, d, tm, t)) return 0.0;
+#endif
 #ifdef SZKLO
   if (marszN(p, d, tm, t)) return 0.0;
   vec3 q = p;
@@ -246,7 +291,7 @@ float fresnel(float c, float f0) { return f0 + (1.0 - f0) * pow(1.0 - c, 5.0); }
 
 void sciezka(vec3 ro, vec3 rd) {
   vec3 waga = vec3(1.0);
-  bool lustro = false, wSrodku = false;
+  bool lustro = false, wSrodku = false, odbicie = false;
 #ifdef SZKLO
   // Guzki załamują obraz nerwu na sam czubek korony i wygląda to jak czerwone plamy. Pokazujemy go tylko tam, gdzie jest.
   bool widacNerw = obokNerwu(ro, rd) < mix(0.07, 0.12, los());
@@ -304,16 +349,42 @@ void sciezka(vec3 ro, vec3 rd) {
     float t, tk; vec3 nk;
     bool z = marszZ(ro, rd, 40.0, t), k = karton(ro, rd, tk, nk);
     float tmax = z ? t : k ? tk : 1e9, e = 0.0;
+#ifdef LUSTERKO
+    float tl; bool l = marszL(ro, rd, tmax, tl);
+    if (l) tmax = tl;
+#endif
     if (lustro) {
       int i = trafSwiatlo(ro, rd, tmax, e);
       if (i >= 0) { L[i] += min(waga * e, vec3(odb > 1 ? 3.0 : 20.0)); return; }
     }
+#ifdef LUSTERKO
+    if (l) {
+      vec3 p = ro + rd * tl;
+      bool szyba = tafla(p);
+      vec3 n = szyba ? uLus[1].xyz : normalnaL(p);
+      if (odb == 0) { pierwsza = vec4(n, 3.0); odbicie = szyba; }
+      if (szyba) { rd = reflect(rd, n); waga *= vec3(0.93, 0.945, 0.94); }
+      else {
+        vec3 r = reflect(rd, ggx(n, 0.028));
+        if (dot(r, n) <= 0.0) r = normalize(r - 1.6 * dot(r, n) * n);
+        rd = r; waga *= vec3(0.70, 0.71, 0.72);
+      }
+      ro = p + n * 0.003; lustro = true;
+#ifdef SZKLO
+      widacNerw = obokNerwu(ro, rd) < mix(0.07, 0.12, los());
+#endif
+      continue;
+    }
+    // odszumianie ma widzieć krawędzie w odbiciu, a nie samą płaską taflę
+    if (odb == 1 && odbicie && !z) pierwsza = vec4(k ? nk : vec3(0.0), 4.0);
+#endif
     if (!z && !k) { L[SWIATEL] += waga * uPokoj * mix(0.35, 1.0, smoothstep(-0.2, 0.9, rd.y)); return; }
 
     if (z && (!k || t < tk)) {
       vec3 p = ro + rd * t, n = normalnaZ(p, 0.0012);
       if (dot(n, rd) > 0.0) n = normalize(n - 1.02 * dot(n, rd) * rd);
       if (odb == 0) pierwsza = vec4(n, 1.0);
+      else if (odb == 1 && odbicie) pierwsza = vec4(n, 5.0);
       float c = clamp(dot(n, -rd), 0.0, 1.0), F = fresnel(c, 0.045);
 #ifdef SZKLO
       if (los() < max(F, 0.15)) { waga *= F / max(F, 0.15); rd = reflect(rd, n); ro = p + n * 0.002; lustro = true; continue; }

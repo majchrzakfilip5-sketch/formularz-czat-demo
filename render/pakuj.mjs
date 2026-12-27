@@ -8,8 +8,8 @@ mkdirSync(cel, { recursive: true });
 const ROZMIARY = { poziom: [2560, 1600], pion: [1280, 828] };
 const zadania = [];
 const kolor = process.argv[4] ?? 'porcelana';
-const detal = join(zrodlo, `${kolor}-detal-lewe.png`);
-if (existsSync(detal)) zadania.push(sharp(detal).resize({ width: 1400 }).webp({ quality: 90, effort: 6 }).toFile(join(cel, 'detal.webp')));
+const wizyta = join(zrodlo, `${kolor}-wizyta-lewe.png`);
+if (existsSync(wizyta)) zadania.push(sharp(wizyta).resize({ width: 1400 }).webp({ quality: 90, effort: 6 }).toFile(join(cel, 'wizyta.webp')));
 for (const kadr of ['poziom', 'pion']) for (const rodzaj of ['lewe', 'prawe', 'szklo']) for (const szer of ROZMIARY[kadr]) {
   const plik = join(zrodlo, `${kolor}-${kadr}-${rodzaj}.png`);
   if (!existsSync(plik)) continue;
