@@ -1,7 +1,7 @@
 /** Sprawdza kalendarz: święta, brak kolizji i dopasowanie terminów do słów pacjenta. */
 import {
-  CZAS_WIZYTY, dniOtwarte, dopasujTerminy, dzienTygodnia, dodajDni, godzinyOtwarcia, grafik, terazWWarszawie,
-  wolneTerminy, zajetePrzedzialy, type Termin,
+  CZAS_WIZYTY, dniOtwarte, dopasujGodziny, dzienTygodnia, dzienZTekstu, dodajDni, godzinyOtwarcia, grafik, miesciSie,
+  minutyMiedzy, pozaGrafikiem, terazWWarszawie, warunkiZTekstu, wolneTerminy, zajetePrzedzialy, type Termin,
 } from "../src/lib/kalendarz.ts";
 import { wizytyPrzykladowe } from "../src/lib/przyklady.ts";
 
@@ -93,16 +93,61 @@ for (let tydzien = 0; tydzien < 12; tydzien++) {
   for (const [prosba, pasuje] of PROSBY) {
     const ok = (t: Termin) => pasuje(t, (ile) => dodajDni(teraz.dzien, ile));
     const mozliwych = Math.min(3, wolne.filter(ok).length);
-    const wynik = dopasujTerminy(prosba, wolne, teraz.dzien);
+    const { godziny: wynik, dokladnie } = dopasujGodziny(warunkiZTekstu(prosba, teraz.dzien), wolne);
     if (mozliwych) trafione.set(prosba, (trafione.get(prosba) ?? 0) + 1);
-    sprawdz(`${teraz.dzien} "${prosba}"`, wynik.length === 3 && wynik.filter(ok).length === mozliwych, JSON.stringify(wynik));
+    sprawdz(`${teraz.dzien} "${prosba}"`, dokladnie === mozliwych > 0 && wynik.length === (mozliwych || 3) && wynik.filter(ok).length === mozliwych, JSON.stringify(wynik));
   }
 }
 for (const [prosba] of PROSBY) sprawdz(`"${prosba}" ma pokrycie w teście`, (trafione.get(prosba) ?? 0) >= 6, `${trafione.get(prosba)}`);
 for (const prosba of [null, "", "Dowolny termin", "Jak najszybciej", "asdf"]) {
-  sprawdz(`"${prosba}" daje 3 terminy`, dopasujTerminy(prosba, wolne, teraz.dzien).length === 3);
+  sprawdz(`"${prosba}" daje 3 terminy`, dopasujGodziny(warunkiZTekstu(prosba, teraz.dzien), wolne).godziny.length === 3);
 }
-sprawdz("brak wolnych nie psuje dopasowania", dopasujTerminy("jutro", [], teraz.dzien).length === 0);
+sprawdz("brak wolnych nie psuje dopasowania", dopasujGodziny(warunkiZTekstu("jutro", teraz.dzien), []).godziny.length === 0);
+for (const prosba of ["po pracy, byle nie w piątek", "nie mogę w piątek, najlepiej po pracy"]) {
+  const { godziny } = dopasujGodziny(warunkiZTekstu(prosba, teraz.dzien), wolne);
+  sprawdz(`"${prosba}" omija piątek`, godziny.length > 0 && godziny.every((g) => dzienTygodnia(g.dzien) !== 5 && g.start >= 990), JSON.stringify(godziny));
+}
+
+// Każda długość wizyty mieści się w wolnym miejscu, a zajęte i wolne dalej wypełniają dzień.
+for (const minuty of [30, 60, 90]) {
+  for (let i = 0; i < 365; i++) {
+    const chwila: Termin = { dzien: dodajDni("2026-12-27", i), start: (i * 97) % 1440 };
+    const dni = dniOtwarte(chwila, 6);
+    const zajete = grafik(dni, wizytyPrzykladowe(chwila));
+    const lista = wolneTerminy(dni, zajete, chwila, minuty);
+    sprawdz(`${chwila.dzien}, ${minuty} min: mieści się`, lista.every((w) => miesciSie(w, minuty, zajete)));
+    const dalej = dniOtwarte(chwila, 18);
+    const wszystkie = wolneTerminy(dalej, grafik(dalej, wizytyPrzykladowe(chwila)), chwila, minuty).length;
+    sprawdz(`${chwila.dzien}, ${minuty} min: jest wybór`, wszystkie >= 6, `wolnych ${wszystkie}`);
+    const pasy = [...lista.map((w) => ({ ...w, koniec: w.start + minuty })), ...zajetePrzedzialy(dni, lista, minuty)];
+    sprawdz(`${chwila.dzien}, ${minuty} min: dzień wypełniony`, dni.every((d) => {
+      const [od, dokad] = godzinyOtwarcia(d)!;
+      const dnia = pasy.filter((p) => p.dzien === d).sort((a, b) => a.start - b.start);
+      return dnia[0].start === od && dnia.at(-1)!.koniec === dokad && dnia.every((p, n) => n === 0 || p.start === dnia[n - 1].koniec);
+    }));
+  }
+}
+sprawdz("wizyta nie wystaje poza zamknięcie", !miesciSie({ dzien: "2027-01-02", start: 13 * 60 }, 90, []) && miesciSie({ dzien: "2027-01-02", start: 13 * 60 }, 60, []));
+
+// Godziny poza grafikiem: zawsze poza godzinami otwarcia, przed ważnym dniem i z zapasem na dojazd.
+for (let i = 0; i < 365; i++) {
+  const chwila: Termin = { dzien: dodajDni("2026-12-27", i), start: (i * 97) % 1440 };
+  for (const za of [null, 1, 2, 4, 7]) {
+    const przed = za === null ? null : dodajDni(chwila.dzien, za);
+    const lista = pozaGrafikiem(chwila, przed, 60, []);
+    sprawdz(`${chwila.dzien}, za ${za} dni: poza grafikiem`, lista.length >= 1 && lista.length <= 2 && lista.every((g) => {
+      const otwarte = godzinyOtwarcia(g.dzien);
+      const poza = !otwarte || g.start >= otwarte[1] || g.start + 60 <= otwarte[0];
+      return poza && minutyMiedzy(chwila, g) >= 120 && (!przed || g.dzien < przed || (g.dzien === przed && g.start === 420));
+    }), JSON.stringify({ przed, lista }));
+  }
+}
+
+for (const [zdanie, dzis, dzien] of [
+  ["w niedzielę mam ślub", "2026-12-31", "2027-01-03"], ["w niedzielę mam ślub", "2027-01-03", "2027-01-10"],
+  ["jutro mam ślub", "2026-12-31", "2027-01-01"], ["ślub za 3 dni", "2026-12-31", "2027-01-03"],
+  ["w sobotę wesele", "2027-01-01", "2027-01-02"], ["za dwa tygodnie ślub", "2027-01-01", "2027-01-15"], ["mam ślub", "2027-01-01", null],
+] as const) sprawdz(`${dzis}: "${zdanie}"`, dzienZTekstu(zdanie, dzis) === dzien, String(dzienZTekstu(zdanie, dzis)));
 
 console.log(`Terminy: ${ile - bledy} z ${ile} sprawdzeń OK`);
 process.exit(bledy ? 1 : 0);

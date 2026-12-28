@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Hanken_Grotesk } from "next/font/google";
+import { PasekDemo } from "@/components/PasekDemo";
 import "./globals.css";
 
 const hanken = Hanken_Grotesk({
@@ -26,7 +27,10 @@ export const viewport: Viewport = { themeColor: "#bfc3c7" };
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="pl" className={`${hanken.variable} antialiased`}>
-      <body className="font-sans">{children}</body>
+      <body className="font-sans">
+        <PasekDemo />
+        {children}
+      </body>
     </html>
   );
 }

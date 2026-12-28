@@ -37,18 +37,19 @@ export const SKLAD = {
   grafit: { A: [1, 0.22, 0.26, 1.2, 1.5, 1], B: [0.24, 0.22, 1.1, 0.7, 1.5, 1], S: [0.8, 0.1, 0.5, 1.3, 1.6, 1.4], eksp: 0.6 },
   kobalt: { A: [1, 0.22, 0.28, 1.1, 1.3, 1], B: [0.26, 0.22, 1.1, 0.6, 1.3, 1], S: [0.7, 0.1, 0.45, 1.1, 1.3, 1.2], eksp: 0.62 },
 };
-/** Tafla ustawiona tak, żeby kamera widziała w niej koronę od góry. */
-function lusterko(c, promien, elewacja, odl, wysCelu, trzonek) {
-  const norm = (v) => v.map((x) => x / Math.hypot(...v)), KORONA = [0, 0.30, 0];
+/** Lusterko wisi nad zębem i pochyla się nad koroną, żeby na pierwszy rzut oka było jasne, że odbija ją z góry. */
+function lusterko(c, promien, [odl, wysCelu, elewacja], trzonek) {
+  const norm = (v) => v.map((x) => x / Math.hypot(...v)), KORONA = [0, 0.30, -0.08];
   const oko = [0, wysCelu + odl * Math.sin(elewacja), odl * Math.cos(elewacja)];
   const a = norm(oko.map((v, i) => v - c[i])), b = norm(KORONA.map((v, i) => v - c[i]));
   return [[...c, promien], [...norm(a.map((v, i) => v + b[i])), 0], [...norm(trzonek), 3.2]];
 }
+const KAMERA_WIZYTY = [4.4, 0.70, 0.17, 0.31];
 /** Poziomy na komputer: ząb z prawej. Pionowy na telefon: ząb pod tekstem. */
 const KADRY = {
   poziom: { prop: 9 / 16, uKam: [6.4, 0.13, 0.26, 0.142], uKadr: [0.76, -0.10, 5.6, 0.03], uZab: [0.85, 0.26, -2.6, 0], uSw: SWIATLA },
   pion: { prop: 16 / 9, uKam: [6.4, 0.13, 0.26, 0.235], uKadr: [0.02, -0.42, 5.6, 0.03], uZab: [0.85, 0.26, -2.6, 0], uSw: SWIATLA },
-  wizyta: { prop: 8 / 7, uKam: [6.4, 0.60, 0.16, 0.205], uKadr: [0, 0, 6.3, 0.03], uZab: [0.85, 0.26, -2.6, 0], uSw: SWIATLA, uLus: lusterko([0.20, 1.17, -0.60], 0.62, 0.16, 6.4, 0.60, [0.72, 0.62, 0.12]) },
+  wizyta: { prop: 8 / 7, uKam: KAMERA_WIZYTY, uKadr: [0, 0, 4.3, 0.022], uZab: [0.85, 0.26, -2.6, 0], uSw: SWIATLA, uLus: lusterko([0.08, 1.28, -0.06], 0.72, KAMERA_WIZYTY, [0.72, 0.62, 0.32]) },
 };
 
 /** PLAYWRIGHT=folder node render/studio.mjs <szerokość> <próbki> <folder> <kolory> <kadry> <szerokość wyniku> */

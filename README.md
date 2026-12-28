@@ -1,17 +1,59 @@
 # Klinika
 
-Demo: strona zmyślonej kliniki stomatologicznej, na której formularz z jednym polem zamienia się w rozmowę z asystentem AI, a rozmowa kończy się wizytą w kalendarzu dentysty.
+Demo: strona zmyślonej kliniki stomatologicznej, na której zwykły formularz zamienia się w rozmowę z AI, a rozmowa kończy się wizytą w kalendarzu dentysty.
 
-![Strona pacjenta: ząb z rentgenem pod kursorem, rozmowa i kalendarz z wolnymi godzinami](docs/strona.jpg)
+![Strona pacjenta: ząb z rentgenem pod kursorem, a pod nim czarny formularz z pytaniem „Co się dzieje?”](docs/strona.jpg)
 
-- `/` to widok pacjenta: strona, rozmowa, kalendarz z wolnymi godzinami i zapis na wizytę
-- `/panel` to widok kliniki: ten sam kalendarz z notatkami dla dentysty
+- `/` to strona pacjenta: formularz, który zamienia się w rozmowę, a obok niej kalendarz i zapis na wizytę
+- `/panel` to osobne miejsce dla dentysty: wizyty, notatki z rozmów i prośby, na które trzeba odpowiedzieć. Wizyty umówione na stronie są zielone i tylko je można kliknąć, reszta to przykładowe zajęte godziny
+- `/kod` opisuje zwykłym językiem, jak to powstało: czego nauczyła się Luna, na kim była sprawdzana i co robi kod
 
-![Panel kliniki: kalendarz dentysty i notatka z rozmowy z pacjentką](docs/panel.jpg)
+![Panel kliniki: kalendarz dentysty i notatka z rozmowy](docs/panel.jpg)
 
-Zbudowane w Next.js 16, React 19, TypeScript i Tailwind 4. Ząb rysuje własny shader w WebGL.
+Zbudowane w Next.js 16, React 19, TypeScript i Tailwind 4. Ząb rysuje własny shader w WebGL. Rozmowę prowadzi `gpt-6-luna` od OpenAI.
 
-Imię, telefon i umówione wizyty zostają w przeglądarce (`sessionStorage`). Do modelu trafia tylko treść rozmowy, wybrana godzina i lista wolnych godzin, a do Telegrama temat, pilność i godzina wizyty.
+## Po co tu AI
+
+Zwykły formularz daje dentyście „Jan Kowalski, 16:00”. Tutaj pacjent pisze po swojemu, na przykład „odkleiła mi się korona z górnej czwórki, a mąż odbiera dzieci tylko we wtorki i czwartki”, a dentysta przed wizytą wie, który to ząb, co się stało, czy boli i co było z nim robione. Godzina jest wynikiem rozmowy, nie jej celem.
+
+1. Pacjent wypełnia zwykły formularz: co się dzieje, imię i telefon. Po „Wyślij” ten sam formularz zamienia się w rozmowę: tekst staje się pierwszą wiadomością, a pole zjeżdża na dół jako pole czatu.
+2. Z pierwszą odpowiedzią obok pojawia się kalendarz. AI dopytuje o to, czego brakuje, i proponuje jedną lub dwie godziny. Można wziąć którąś z nich, napisać inną albo od razu kliknąć ją w kalendarzu, w którym niepasujące godziny są przygaszone.
+3. Kliknięcie godziny nie omija pytań. Gdy nie wiadomo jeszcze, który to ząb, godzina czeka, a przycisk zapisu pojawia się po odpowiedzi. Sama „czwórka” nie wystarcza, bo są cztery. Potem pacjent tylko potwierdza przyciskiem „Umów wizytę”. Kto nie podał wcześniej imienia i telefonu, wpisuje je w tym miejscu.
+4. Wizyta wskakuje w wybraną godzinę, a dentysta ma w panelu gotową notatkę z rozmowy, z danymi i z całą rozmową pod spodem. Rozmowa się wtedy zamyka: pole do pisania znika, a kalendarza nie da się już przypadkiem kliknąć.
+5. Gdy żadna godzina nie pasuje albo pada pytanie medyczne, pytanie za zgodą pacjenta trafia do dentysty i odpowiada na nie człowiek.
+
+AI prowadzi rozmowę, a kod pilnuje faktów:
+
+- AI dostaje prawdziwy kalendarz, a kod sprawdza każdą godzinę z odpowiedzi. Zajętą albo zmyśloną zamienia na najbliższą prawdziwą.
+- Kto nie chce odpowiadać, i tak dostaje godzinę. Po odmowie albo dwóch unikach kod wycina kolejne pytania.
+- W jednej wiadomości pada jedno pytanie. Gdy AI sklei dwie różne sprawy („czy boli albo był leczony?”), kod zostawia tę, na którą da się odpowiedzieć.
+- Leki, choroby i inne ważne rzeczy trafiają do dentysty jako dosłowny cytat.
+- Gdy zmienia się rodzaj wizyty, kod przelicza jej długość. Jeśli nie mieści się już o wybranej godzinie, pokazuje najbliższą pasującą.
+- Ceny i długości wizyt pochodzą z jednej tabeli (`src/lib/uslugi.ts`).
+- Nagłe objawy rozpoznaje AI. Kieruje wtedy pod 112, a kod pilnuje, żeby nie padła żadna godzina. Prostsza wersja bez AI ich nie rozpoznaje.
+- Przy wybitym zębie pacjent dostaje pierwszą pomoc i numer infolinii NFZ, która wskaże dyżur, a nie wizytę w klinice.
+- Typowe próby wyciągnięcia instrukcji modelu zatrzymuje kod, zanim trafią do AI. Odpowiedzi i notatka też są sprawdzane.
+- Gdy AI nie odpowiada albo nie ma klucza, rozmowę przejmuje prostsza wersja bez AI i nadal da się umówić wizytę.
+
+## Zmiana i odwołanie wizyty
+
+- Od razu po zapisie służą do tego przyciski „Zmień termin” i „Odwołaj wizytę”. Kliknięcie nowej godziny tylko ją zaznacza, a wizytę przenosi dopiero „Przenieś wizytę”.
+- W nowej rozmowie wystarczy napisać „chcę przełożyć wizytę”. Najpierw trzeba podać numer telefonu z zapisu i dopiero wtedy widać wizytę. Gdy na ten numer jest ich kilka, pacjent wybiera którą.
+- Zwykłe prośby rozpoznaje kod, inne AI. Resztę prowadzą przyciski, bez zapytań do AI.
+- Numer telefonu wystarcza w demo. Prawdziwa klinika powinna wysłać na niego kod SMS i ograniczyć liczbę prób.
+
+## Dane pacjenta
+
+Wizyty z wcześniejszych rozmów pacjent widzi w kalendarzu jako zwykłe zajęte godziny. Imię i notatkę widzi tylko panel kliniki.
+
+Imię, telefon i e-mail zostają w przeglądarce (`localStorage`, do doby). Z formularza w ogóle nie trafiają na serwer, a wpisane na czacie przechodzą do pól i do OpenAI wiadomość idzie bez nich. OpenAI dostaje resztę rozmowy i kalendarz. E-maile w demo nie są wysyłane, strona pokazuje tylko ich treść.
+
+## Koszt AI
+
+- Stała instrukcja i schemat odpowiedzi są zawsze na początku zapytania i identyczne co do znaku, więc OpenAI liczy je z pamięci podręcznej za jedną dziesiątą ceny. Data, kalendarz i stan rozmowy idą dopiero za nimi.
+- Kliknięcie godziny, pola z danymi, potwierdzenie i przyciski demo nie pytają AI.
+- Drugie zapytanie na tę samą wiadomość idzie tylko wtedy, gdy kod nie umie sam naprawić odpowiedzi.
+- AI dostaje 12 ostatnich wiadomości i to, co już ustalono. Rozmowa ma najwyżej 20 wiadomości pacjenta, a jedna osoba najwyżej 60 zapytań na godzinę.
 
 ## Uruchomienie
 
@@ -22,34 +64,28 @@ npm install
 npm run dev
 ```
 
-Testy, przy działającym `npm run dev`:
-
-```bash
-npm run test:alarm     # wykrywanie nagłych objawów, bez sieci
-npm run test:terminy   # kalendarz i dopasowanie godzin, bez sieci
-npm run test:zasady    # zasady umawiania, bez sieci
-npm run test:rozmowy   # rozmowy na lokalnym API
-```
-
-## Zasady umawiania
-
-Pilnuje ich kod w `src/lib/zasady.ts`, nie sam prompt, więc działają z każdym modelem.
-
-- Wolne godziny liczy kod. Model dostaje listę i może tylko wskazać pozycje z niej, a godzina spoza listy nie trafia na ekran.
-- Proponowane godziny są przyciskami. Kliknięcie robi to samo, co kliknięcie w kalendarzu.
-- Gdy godzina jest wybrana, asystent o nią nie pyta: zadaje od 1 do 3 pytań i przechodzi do kontaktu.
-- Godzinę można zmienić w każdej chwili, bez utraty rozmowy i wpisanych danych.
-- Przy bólu 7 lub więcej i godzinie dalszej niż doba strona proponuje najwcześniejszą wolną, a wybrana zostaje, jeśli pacjent nic nie zmieni.
-- Wizyta powstaje dopiero po podaniu kontaktu. Wtedy zajmuje godzinę i pojawia się w panelu, także po rozpoczęciu nowej rozmowy.
-
-## Klucze
-
 Skopiuj `.env.example` do `.env.local` i uzupełnij. Na Vercel dodaj te same nazwy w Settings, Environment Variables.
 
 | Zmienna | Bez niej |
 |---|---|
-| `DEEPSEEK_API_KEY` | działa tryb przykładowy z gotowymi scenariuszami |
+| `OPENAI_API_KEY` | rozmowę prowadzi prostsza wersja bez AI |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | powiadomienia są pomijane |
+
+## Testy
+
+```bash
+npm run test:terminy     # kalendarz i dopasowanie godzin
+npm run test:zasady      # sprawdzanie odpowiedzi AI, ochrona instrukcji, zapis wizyty i kształt zapytania do OpenAI
+npm run test:rozmowy     # całe rozmowy, wersja bez AI
+```
+
+Te trzy działają bez sieci i bez klucza. Kolejne korzystają z płatnego API, w trybie Flex za połowę ceny:
+
+```bash
+npm run test:pamiec      # trzy wiadomości: tokeny, pamięć podręczna, koszt i czas każdej
+npm run test:rozmowy:ai  # całe rozmowy z prawdziwym modelem
+npm run test:ocena       # te same wpisy przez AI i przez wersję bez AI
+```
 
 ## Zdjęcia zęba
 
@@ -72,5 +108,6 @@ node render/pakuj.mjs /tmp/zdjecia
 - zapis zgłoszeń w bazie i logowanie do panelu
 - integracja z CRM lub kalendarzem kliniki
 - zgoda na przetwarzanie danych, w tym danych o zdrowiu, polityka prywatności i umowa z dostawcą AI
-- limit zapytań na użytkownika, bo publiczne API zużywa płatny klucz i może wysyłać powiadomienia
-- weryfikacja medyczna reguł alarmowych i treści odpowiedzi
+- trwały limit zapytań: obecny (60 na godzinę na osobę) jest w pamięci serwera i znika po restarcie
+- prawdziwa wysyłka e-maili
+- weryfikacja medyczna instrukcji dla AI i treści odpowiedzi, także przy nagłych objawach

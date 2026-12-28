@@ -1,0 +1,18 @@
+/**
+ * To, co w prawdziwej klinice wie każda recepcja. Jedyne źródło dla AI i dla trybu bez AI.
+ * Klinika jest zmyślona, więc te informacje są przykładowe i można je tu swobodnie zmieniać.
+ */
+export const FAKTY: { kiedy: RegExp; tekst: string }[] = [
+  { kiedy: /\brat(?:y|ach|a|alnie|alna|alny)\b|\bkredyt|\binstal?lment/, tekst: "Można płacić na raty przez MediRaty. Wniosek składa się na miejscu albo online, warunki i decyzję podaje MediRaty." },
+  { kiedy: /\bkart[aey]\b|\bblik|gotowk|\bprzelew|\bplac(?:i|e)|\bzaplac/, tekst: "Płaci się po wizycie: kartą, BLIK-iem albo gotówką." },
+  { kiedy: /\bnfz\b|\bfundusz|\bubezpiecz/, tekst: "Klinika przyjmuje tylko prywatnie, bez NFZ." },
+  { kiedy: /\bfaktur|\bparagon|\brachun/, tekst: "Fakturę można dostać przy płatności." },
+  { kiedy: /\bparking|\bzaparkow|\bautem\b/, tekst: "Parking dla pacjentów jest pod kliniką, bezpłatny." },
+  { kiedy: /\bwind[aey]\b|\bschod|\bwozk|niepelnospraw/, tekst: "Klinika jest na parterze, wejście bez schodów." },
+  { kiedy: /co (?:mam )?(?:zabrac|wziac|przyniesc)|\bprzygotowac sie/, tekst: "Na wizytę warto zabrać listę leków i zdjęcia zębów, jeśli są." },
+];
+
+export const O_KLINICE = `Klinika działa w poniedziałek-piątek 8:00-20:00, w sobotę 9:00-14:00, w niedzielę jest nieczynna. ${FAKTY.map((f) => f.tekst).join(" ")}`;
+
+/** Odpowiedź na zwykłe pytanie do recepcji. Tekst pacjenta ma być już bez polskich znaków i małymi literami. */
+export const faktOKlinice = (tekst: string) => FAKTY.find((f) => f.kiedy.test(tekst))?.tekst ?? null;

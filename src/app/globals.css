@@ -3,7 +3,10 @@
 @theme {
   --color-*: initial;
   --color-tlo: #ffffff;
+  /* Czerwony napis, a niżej czerwone tło z białym tekstem. */
   --color-sygnal: #b3261e;
+  --color-alarm: #b3261e;
+  --color-na-alarmie: #ffffff;
   /* Wolne godziny w kalendarzu. */
   --color-wolne: #cbe6d6;
   --color-wolne-mocne: #2c6b4b;
@@ -29,6 +32,9 @@
   --color-guzik: #14171a;
   --color-na-guziku: #ffffff;
 
+  /* Pasek demo nad stroną. Nie należy do kliniki. */
+  --color-pasek: #08090a;
+
   --text-xs: 0.875rem;
   --text-xs--line-height: 1.4;
   --text-sm: 1rem;
@@ -38,9 +44,9 @@
 
   --ease-miekko: cubic-bezier(0.16, 1, 0.3, 1);
   --animate-wejscie: wejscie 420ms var(--ease-miekko) both;
-  --animate-pisze: pisze 1.6s ease-in-out infinite;
+  --animate-licznik: licznik 520ms cubic-bezier(0.3, 1.6, 0.5, 1) both;
+  --animate-panel: panel 520ms var(--ease-miekko) both;
   --animate-linia: linia 1s var(--ease-miekko) both;
-  --animate-arkusz: arkusz 1.1s var(--ease-miekko) 160ms both;
 
   @keyframes wejscie {
     from {
@@ -48,19 +54,32 @@
       transform: translateY(12px);
     }
   }
-  @keyframes pisze {
-    50% {
-      opacity: 0.45;
+  @keyframes kropka {
+    0%,
+    60%,
+    100% {
+      opacity: 0.35;
+      transform: none;
+    }
+    30% {
+      opacity: 1;
+      transform: translateY(-0.2rem);
+    }
+  }
+  @keyframes panel {
+    from {
+      opacity: 0;
+      transform: translateX(3rem);
+    }
+  }
+  @keyframes licznik {
+    from {
+      transform: scale(0);
     }
   }
   @keyframes linia {
     from {
       transform: translateY(108%);
-    }
-  }
-  @keyframes arkusz {
-    from {
-      transform: translateY(6rem);
     }
   }
 }
@@ -70,7 +89,11 @@
 }
 
 @layer base {
+  :root {
+    --pasek: 2.75rem;
+  }
   html {
+    scroll-padding-top: var(--pasek);
     background: var(--color-scena);
     color: var(--color-tekst);
     -webkit-text-size-adjust: 100%;
@@ -108,6 +131,21 @@
 }
 
 @layer components {
+  /* Panel dentysty to osobne miejsce: te same elementy, ale w ciemnych kolorach. */
+  .panel {
+    --color-tlo: #1a1e22;
+    --color-plat: #262c31;
+    --color-kreska: #3a4249;
+    --color-tekst: #f1f3f4;
+    --color-cichy: #a9b2b9;
+    --color-akcent: #f1f3f4;
+    --color-akcent-jasny: #cdd3d8;
+    --color-mgla: #4a525a;
+    --color-cien: #69727b;
+    --color-propozycja: #434d56;
+    --color-sygnal: #ff8b7e;
+    --color-alarm: #c62a20;
+  }
   .szer {
     margin-inline: auto;
     width: 100%;
@@ -162,29 +200,628 @@
     background: var(--color-pole);
     color: var(--color-na-scenie-2);
   }
-  /* Odpowiedź do kliknięcia: pełny, wypełniony wiersz. */
-  .odpowiedz {
+  .odpowiedz-dentysty {
     display: flex;
+    min-height: 2.9rem;
+    align-items: center;
+    border-radius: 4px;
+    background: var(--color-tlo);
+    padding: 0.5rem 1rem;
+    text-align: left;
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--color-tekst);
+    transition: background 200ms;
+  }
+  .odpowiedz-dentysty:hover {
+    background: var(--color-propozycja);
+  }
+  .odpowiedz-dentysty-cicha {
+    background: var(--color-akcent-jasny);
+    color: var(--color-tlo);
+  }
+  .odpowiedz-dentysty-cicha:hover {
+    background: color-mix(in oklab, var(--color-akcent-jasny) 80%, var(--color-tlo));
+  }
+
+  .kalendarz {
+    border-radius: 4px;
+    background: var(--color-tlo);
+    box-shadow: 0 1px 2px rgb(20 23 26 / 0.05), 0 2rem 3.5rem -2rem rgb(20 23 26 / 0.22);
+  }
+  .godzina {
+    border-radius: 3px;
+    background: var(--color-wolne);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-na-wolnym);
+    outline-offset: -2px;
+    transition:
+      background 500ms,
+      color 500ms,
+      box-shadow 300ms;
+  }
+  .godzina-poza {
+    background: color-mix(in srgb, var(--color-wolne) 32%, var(--color-tlo));
+    color: #68776f;
+  }
+  .godzina-proponowana {
+    z-index: 1;
+    box-shadow: 0 0 0 2px var(--color-akcent);
+    font-weight: 600;
+  }
+  /* Wizyta jest zapisana, więc wolne godziny tylko widać. */
+  .godzina:disabled {
+    background: color-mix(in srgb, var(--color-wolne) 32%, var(--color-tlo));
+    color: #68776f;
+  }
+  @media (hover: hover) {
+    .godzina:hover:enabled {
+      background: var(--color-akcent);
+      color: var(--color-tlo);
+      transition-duration: 150ms;
+    }
+  }
+
+  /* Umawianie: napis i kalendarz stoją w tym samym miejscu, a obok formularz, który staje się rozmową. */
+  .umawianie {
+    --ruch: 0ms;
+    --krotko: 0ms;
+    display: grid;
+    gap: 2.25rem;
+    padding-bottom: 5rem;
+  }
+  .umawianie[data-ruch] {
+    --ruch: 760ms;
+    --krotko: 260ms;
+  }
+  .umawianie-obok {
+    display: contents;
+  }
+  .umawianie-napis h2 {
+    max-width: 8em;
+    font-size: clamp(2.6rem, 5.1vw, 5.6rem);
+    line-height: 0.98;
+    letter-spacing: -0.045em;
+  }
+  .umawianie-napis p {
+    max-width: 27em;
+    margin-top: 1.5rem;
+    color: var(--color-na-scenie-2);
+  }
+  .umawianie-napis p:not(.text-sm) {
+    font-size: clamp(1.125rem, 1.25vw, 1.375rem);
+    line-height: 1.5;
+  }
+  .umawianie .kalendarz {
+    order: 3;
+    scroll-margin-top: calc(var(--pasek) + 0.75rem);
+  }
+  @media (max-width: 1023px) {
+    .umawianie:not([data-kalendarz]) .kalendarz {
+      display: none;
+    }
+  }
+  @media (min-width: 1024px) {
+    .umawianie {
+      grid-template-columns: minmax(0, min(38rem, 45vw)) minmax(0, 1fr);
+      gap: 0 clamp(2rem, 5vw, 6rem);
+      padding-bottom: 8rem;
+    }
+    .umawianie-obok {
+      display: grid;
+    }
+    .umawianie-obok > * {
+      grid-area: 1 / 1;
+      min-width: 0;
+    }
+    .umawianie-napis {
+      padding-top: 0.6rem;
+      transition:
+        opacity var(--krotko),
+        transform var(--ruch),
+        visibility 0s;
+    }
+    .umawianie[data-kalendarz] .umawianie-napis {
+      visibility: hidden;
+      opacity: 0;
+      transform: translateY(-1rem);
+      transition-delay: 0s, 0s, var(--krotko);
+    }
+    .umawianie .kalendarz {
+      transition:
+        opacity calc(var(--krotko) * 1.6) var(--krotko),
+        transform var(--ruch) cubic-bezier(0.3, 0, 0.15, 1) var(--krotko),
+        visibility 0s var(--krotko);
+    }
+    .umawianie:not([data-kalendarz]) .kalendarz {
+      visibility: hidden;
+      opacity: 0;
+      transform: translateX(3.5rem);
+      transition-delay: 0s, 0s, var(--krotko);
+      transition-duration: var(--krotko), var(--krotko), 0s;
+    }
+  }
+
+  /*
+   * Formularz i rozmowa to te same elementy w dwóch układach: duże pole zjeżdża na dół i staje się polem czatu,
+   * a przycisk zwija się w kwadrat. Karta ma własne, ciemne kolory.
+   */
+  .czat {
+    --color-tlo: #14171a;
+    --color-plat: #262c31;
+    --color-kreska: #3d464d;
+    --color-tekst: #ffffff;
+    --color-cichy: #a3acb4;
+    --color-propozycja: #434d56;
+    --color-sygnal: #ff8b7e;
+    --color-guzik: #cbe6d6;
+    --color-na-guziku: #14171a;
+    --brzeg: 2rem;
+    --rzad-pol: 4.25rem;
+    --pod-polami: 2.1rem;
+    --rzad-czatu: 3.75rem;
+    --brzeg-czatu: 1.5rem;
+    --naglowek: 3.75rem;
+    --pytanie: clamp(2.4rem, 3.1vw, 3.5rem);
+    --plynnie: var(--ruch) cubic-bezier(0.3, 0, 0.15, 1);
+    position: relative;
+    height: 32.5rem;
+    border-radius: 8px;
+    background: var(--color-tlo);
+    box-shadow: 0 2.5rem 4.5rem -2rem rgb(20 23 26 / 0.5);
+    color: var(--color-tekst);
+    scroll-margin-top: calc(var(--pasek) + 0.75rem);
+    transition: height var(--plynnie);
+  }
+  .czat-trwa {
+    height: 40rem;
+  }
+  .czat[data-bez-ai] {
+    --naglowek: 5.25rem;
+  }
+  .czat-pytanie {
+    position: absolute;
+    top: calc(var(--brzeg) * 0.72);
+    left: var(--brzeg);
+    font-size: var(--pytanie);
+    line-height: 1.1;
+    letter-spacing: -0.04em;
+    cursor: text;
+  }
+  .czat-pole {
+    position: absolute;
+    top: calc(var(--brzeg) * 0.72 + var(--pytanie) * 1.1 + 1.25rem);
+    right: var(--brzeg);
+    bottom: calc(var(--brzeg) + var(--rzad-pol) + var(--pod-polami) + 0.8rem);
+    left: var(--brzeg);
+    resize: none;
+    border-radius: 6px;
+    background: var(--color-plat);
+    padding: 1.35rem 1.6rem;
+    font-size: clamp(1.375rem, 1.6vw, 1.75rem);
+    line-height: 1.4;
+    letter-spacing: -0.015em;
+    transition:
+      top var(--plynnie),
+      right var(--plynnie),
+      bottom var(--plynnie),
+      left var(--plynnie),
+      padding var(--plynnie),
+      font-size var(--plynnie),
+      outline-width 120ms;
+  }
+  .czat-pole,
+  .czat-dana input {
+    outline: 0 solid var(--color-guzik);
+    outline-offset: 0;
+  }
+  .czat-pole::placeholder {
+    color: var(--color-cichy);
+    opacity: 1;
+  }
+  @media (hover: hover) {
+    .czat-pole:hover,
+    .czat-dana input:hover {
+      outline-width: 1px;
+    }
+  }
+  .czat-pole:focus,
+  .czat-dana input:focus {
+    outline-width: 2px;
+  }
+  .czat-pole[aria-invalid],
+  .czat-dana input[aria-invalid] {
+    outline: 2px solid var(--color-sygnal);
+  }
+  .czat-blad {
+    position: absolute;
+    top: calc(var(--brzeg) * 0.72 + 1.3rem);
+    right: var(--brzeg);
+    border-radius: 4px;
+    background: var(--color-alarm);
+    padding: 0.3rem 0.7rem;
+    font-size: var(--text-sm);
+    line-height: 1.4;
+    color: var(--color-na-alarmie);
+  }
+  .czat-blad:empty {
+    display: none;
+  }
+  .czat-kontakt {
+    position: absolute;
+    right: calc(var(--brzeg) + 11.75rem);
+    bottom: calc(var(--brzeg) + var(--pod-polami));
+    left: var(--brzeg);
+    display: grid;
+    grid-template-columns: 4fr 5fr;
+    gap: 0.75rem;
+  }
+  .czat-dana {
+    position: relative;
+    display: block;
+    height: var(--rzad-pol);
+    min-width: 0;
+    cursor: text;
+  }
+  .czat-dana span {
+    position: absolute;
+    top: 0.55rem;
+    left: 0.9rem;
+    font-size: var(--text-xs);
+    line-height: 1.2;
+    color: var(--color-cichy);
+    pointer-events: none;
+  }
+  .czat-dana input {
     width: 100%;
-    min-height: 3.5rem;
+    height: 100%;
+    border-radius: 6px;
+    background: var(--color-plat);
+    padding: 1.4rem 0.9rem 0;
+    font-size: 1.1875rem;
+    line-height: 1.5;
+  }
+  .czat-demo {
+    position: absolute;
+    right: var(--brzeg);
+    bottom: calc(var(--brzeg) - 0.35rem);
+    left: var(--brzeg);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+    color: var(--color-cichy);
+  }
+  .czat-demo button {
+    color: var(--color-tekst);
+  }
+  .czat-wyslij {
+    position: absolute;
+    right: var(--brzeg);
+    bottom: calc(var(--brzeg) + var(--pod-polami));
+    z-index: 2;
+    display: flex;
+    width: 11rem;
+    height: var(--rzad-pol);
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    background: var(--color-guzik);
+    font-size: 1.1875rem;
+    font-weight: 500;
+    color: var(--color-na-guziku);
+    white-space: nowrap;
+    transition:
+      right var(--plynnie),
+      bottom var(--plynnie),
+      width var(--plynnie),
+      height var(--plynnie),
+      background 200ms;
+  }
+  .czat-wyslij:hover,
+  .czat .przycisk:hover {
+    background: #e0f2e8;
+  }
+  .czat-wyslij:disabled {
+    background: #a9bfb3;
+  }
+  .czat-wyslij span {
+    width: 3.75rem;
+    margin-right: 0.6rem;
+    overflow: hidden;
+    transition:
+      width var(--plynnie),
+      margin var(--plynnie),
+      opacity var(--krotko);
+  }
+  .czat-wyslij svg {
+    width: 1.15rem;
+    height: 1.15rem;
+    flex: none;
+  }
+  /* To, co jest tylko w jednym z układów, pojawia się, gdy reszta jest już prawie na miejscu. */
+  .czat-pytanie,
+  .czat-kontakt,
+  .czat-demo {
+    transition:
+      opacity var(--krotko) calc(var(--ruch) * 0.55),
+      visibility 0s;
+  }
+  .czat-naglowek,
+  .czat-lista,
+  .czat-trwa :is(.czat-pytanie, .czat-kontakt, .czat-demo) {
+    visibility: hidden;
+    opacity: 0;
+    transition: none;
+  }
+  .czat-trwa :is(.czat-pytanie, .czat-kontakt, .czat-demo) {
+    transition:
+      opacity calc(var(--krotko) * 0.7),
+      visibility 0s calc(var(--krotko) * 0.7);
+  }
+  .czat-trwa :is(.czat-naglowek, .czat-lista) {
+    visibility: visible;
+    opacity: 1;
+  }
+  .czat-trwa .czat-pole {
+    top: calc(100% - var(--brzeg-czatu) - var(--rzad-czatu));
+    right: calc(var(--brzeg-czatu) + var(--rzad-czatu) + 0.6rem);
+    bottom: var(--brzeg-czatu);
+    left: var(--brzeg-czatu);
+    padding: 1rem 1.2rem;
+    font-size: 1.1875rem;
+    line-height: 1.5;
+    letter-spacing: 0;
+    scrollbar-width: none;
+  }
+  .czat-trwa .czat-wyslij {
+    right: var(--brzeg-czatu);
+    bottom: var(--brzeg-czatu);
+    width: var(--rzad-czatu);
+    height: var(--rzad-czatu);
+  }
+  .czat-trwa .czat-wyslij span {
+    width: 0;
+    margin: 0;
+    opacity: 0;
+  }
+  .czat-naglowek {
+    position: absolute;
+    inset: 0 0 auto;
+    display: flex;
+    height: var(--naglowek);
+    flex-wrap: wrap;
+    align-content: center;
     align-items: center;
     justify-content: space-between;
-    gap: 1rem;
-    border-radius: 4px;
-    background: var(--color-pole);
-    padding: 0.75rem 1.25rem;
-    text-align: left;
-    line-height: 1.35;
-    color: var(--color-na-scenie);
-    transition:
-      background 200ms,
-      color 200ms,
-      padding 300ms var(--ease-miekko);
+    gap: 0 1rem;
+    border-bottom: 1px solid var(--color-kreska);
+    padding-inline: var(--brzeg-czatu);
   }
-  .odpowiedz:hover {
+  .czat-naglowek p {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    gap: 0.7rem;
+    white-space: nowrap;
+  }
+  .czat-naglowek b {
+    min-width: 0;
+    overflow: hidden;
+    font-weight: 500;
+    text-overflow: ellipsis;
+  }
+  .czat-naglowek span,
+  .czat-naglowek small {
+    color: var(--color-cichy);
+  }
+  .czat-naglowek button,
+  .czat-naglowek small {
+    flex: none;
+    font-size: var(--text-sm);
+  }
+  .czat-naglowek small {
+    width: 100%;
+    line-height: 1.3;
+  }
+  .czat-lista {
+    position: absolute;
+    top: var(--naglowek);
+    right: 0;
+    bottom: calc(var(--brzeg-czatu) + var(--rzad-czatu));
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 1.4rem var(--brzeg-czatu) 1.25rem;
+    scrollbar-color: var(--color-kreska) transparent;
+    scrollbar-width: thin;
+  }
+  .czat-lista:focus-visible {
+    outline-offset: -2px;
+  }
+  .czat-dymek {
+    width: fit-content;
+    max-width: min(84%, 36rem);
+    flex: none;
+    border-radius: 6px;
+    padding: 0.75rem 1.1rem;
+    font-size: 1.1875rem;
+    line-height: 1.5;
+    overflow-wrap: break-word;
+    white-space: pre-wrap;
+  }
+  .czat-ja {
+    align-self: flex-end;
     background: var(--color-guzik);
-    padding-left: 1.6rem;
     color: var(--color-na-guziku);
+  }
+  .czat-oni {
+    background: #2b3238;
+  }
+  .czat-dentysta {
+    background: #ffffff;
+    color: #14171a;
+  }
+  .czat-wchodzi {
+    animation: wejscie 340ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  .czat-oni.czat-wchodzi {
+    animation-delay: 140ms;
+  }
+  .czat-karta.czat-wchodzi {
+    animation-delay: 420ms;
+  }
+  .kropki {
+    display: flex;
+    height: 3.28rem;
+    align-items: center;
+    gap: 0.35rem;
+    animation: wejscie 340ms cubic-bezier(0.2, 0.7, 0.2, 1) 200ms both;
+  }
+  .kropki i {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: var(--color-cichy);
+    animation: kropka 1.2s ease-in-out infinite;
+  }
+  .kropki i:nth-of-type(2) {
+    animation-delay: 160ms;
+  }
+  .kropki i:nth-of-type(3) {
+    animation-delay: 320ms;
+  }
+  .czat-karta {
+    width: min(100%, 30rem);
+    flex: none;
+    border: 1.5px solid var(--color-kreska);
+    border-radius: 6px;
+    padding: 1.1rem 1.2rem 1.2rem;
+  }
+  .czat-karta-tytul {
+    font-size: 1.5rem;
+    font-weight: 400;
+    line-height: 1.2;
+    letter-spacing: -0.025em;
+  }
+  .czat-porownanie {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.15rem 1rem;
+    margin-top: 0.7rem;
+  }
+  .czat-porownanie dt {
+    color: var(--color-cichy);
+  }
+  /* Drugi, spokojny przycisk w rozmowie. */
+  .czat-wybor {
+    display: inline-flex;
+    min-height: 3.5rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    background: var(--color-plat);
+    padding: 0.5rem 1.2rem;
+    font-weight: 500;
+    line-height: 1.25;
+    transition: background 200ms;
+  }
+  .czat-wybor:hover {
+    background: var(--color-propozycja);
+  }
+  .czat .przycisk-odwolaj,
+  .czat .przycisk-odwolaj:hover {
+    background: var(--color-sygnal);
+  }
+  /* Sprawa załatwiona: pole do pisania znika, a na jego miejscu stoi to, co można jeszcze zrobić. */
+  .czat-koniec {
+    position: absolute;
+    right: var(--brzeg-czatu);
+    bottom: var(--brzeg-czatu);
+    left: var(--brzeg-czatu);
+    display: grid;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    gap: 0.6rem;
+    animation: wejscie 340ms cubic-bezier(0.2, 0.7, 0.2, 1) 300ms both;
+  }
+  .czat-koniec .czat-wybor {
+    min-height: var(--rzad-czatu);
+  }
+  .czat[data-zamknieta] :is(.czat-pole, .czat-wyslij) {
+    visibility: hidden;
+    opacity: 0;
+    transition: none;
+  }
+  .czat[data-zamknieta="karta"] .czat-lista {
+    bottom: 0;
+  }
+  .czat-zapisana {
+    border-color: var(--color-wolne);
+    background: var(--color-wolne);
+    color: var(--color-na-wolnym);
+  }
+  @media (max-width: 640px) {
+    .czat {
+      --brzeg-czatu: 0.8rem;
+    }
+    .czat-trwa {
+      height: 41rem;
+    }
+    .czat-dymek {
+      max-width: 90%;
+      font-size: 1.125rem;
+    }
+  }
+  /* Wąska karta: na telefonie i na małym laptopie, gdzie obok stoi kalendarz. Przycisk schodzi pod pola. */
+  @media (max-width: 640px), (min-width: 1024px) and (max-width: 1279px) {
+    .czat {
+      --brzeg: 1.15rem;
+    }
+    .czat:not(.czat-trwa) {
+      height: 34rem;
+    }
+    .czat-pole {
+      bottom: calc(var(--brzeg) + 2 * var(--rzad-pol) + 4.9rem);
+      padding: 1rem 1.1rem;
+    }
+    .czat-kontakt {
+      right: var(--brzeg);
+      bottom: calc(var(--brzeg) + var(--rzad-pol) + 3.9rem);
+      gap: 0.6rem;
+    }
+    .czat-wyslij {
+      width: calc(100% - 2 * var(--brzeg));
+      bottom: calc(var(--brzeg) + 3.3rem);
+    }
+    .czat-blad {
+      top: auto;
+      right: calc(var(--brzeg) + 0.6rem);
+      bottom: calc(var(--brzeg) + 2 * var(--rzad-pol) + 5.5rem);
+    }
+  }
+  @media (max-width: 359px) {
+    .czat-demo {
+      font-size: var(--text-xs);
+    }
+  }
+  /* Zdanie o demo i przycisk obok niego nie mieszczą się tu w jednej linii. */
+  @media (min-width: 1280px) and (max-width: 1439px) {
+    .czat {
+      --pod-polami: 3.6rem;
+    }
+    .czat-demo button {
+      display: block;
+    }
+  }
+  @media (min-width: 1024px) {
+    .czat-trwa {
+      height: 100%;
+    }
   }
   /* Zajęte: kreskowanie z wygładzonym brzegiem, żeby skos nie miał schodków. */
   .zajete {
@@ -201,26 +838,10 @@
   }
 }
 
-/* Panel z rozmową i kalendarz przechodzą między stronami jako ten sam element. */
-::view-transition-group(.kalendarz) {
-  animation-duration: 620ms;
-  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
-}
-::view-transition-old(.kalendarz),
-::view-transition-new(.kalendarz) {
-  height: 100%;
-  object-fit: cover;
-  object-position: top left;
-  overflow: clip;
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
-  *::after,
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
+  *::after {
     animation-duration: 0.01ms !important;
     animation-delay: 0s !important;
     animation-iteration-count: 1 !important;

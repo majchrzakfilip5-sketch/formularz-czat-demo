@@ -7,8 +7,8 @@ export const metadata: Metadata = { title: "Nie ma takiej strony. Klinika" };
 
 export default function BrakStrony() {
   return (
-    <div className="flex min-h-svh flex-col bg-scena text-na-scenie">
-      <Naglowek strona="start" />
+    <div className="flex min-h-[calc(100svh-var(--pasek))] flex-col bg-scena text-na-scenie">
+      <Naglowek />
       <main className="relative -mt-16 flex min-h-[46rem] flex-1 flex-col overflow-clip pt-16 md:-mt-20 md:min-h-[34rem] md:pt-20 landscape:min-h-[34rem]">
         <ZdjecieZeba />
         <div className="szer pointer-events-none relative flex flex-1 flex-col landscape:justify-center landscape:pb-[7svh]">
@@ -19,7 +19,7 @@ export default function BrakStrony() {
             Adres jest błędny albo strona została przeniesiona.
           </p>
           <Link href="/" className="przycisk pointer-events-auto relative z-10 mt-6 w-fit md:mt-9">
-            Wróć na stronę główną
+            Strona główna
           </Link>
         </div>
       </main>

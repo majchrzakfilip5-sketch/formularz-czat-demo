@@ -7,10 +7,12 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:alarm": "node scripts/test-alarm.ts",
     "test:terminy": "node scripts/test-terminy.ts",
     "test:zasady": "node scripts/test-zasady.ts",
-    "test:rozmowy": "node scripts/test-rozmowy.ts"
+    "test:rozmowy": "node scripts/rozmowy.ts",
+    "test:pamiec": "node --env-file-if-exists=.env.local --env-file-if-exists=apikey.env scripts/pamiec.ts",
+    "test:rozmowy:ai": "node --env-file-if-exists=.env.local --env-file-if-exists=apikey.env scripts/rozmowy.ts --ai --pokaz",
+    "test:ocena": "node --env-file-if-exists=.env.local --env-file-if-exists=apikey.env scripts/ocena.ts"
   },
   "dependencies": {
     "next": "16.5.3",

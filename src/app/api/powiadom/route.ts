@@ -1,4 +1,5 @@
-import { NAZWY_PILNOSCI, NAZWY_TEMATOW, powiadomienieSchema } from "@/lib/schemat";
+import { NAZWY_PILNOSCI, powiadomienieSchema } from "@/lib/schemat";
+import { USLUGI } from "@/lib/uslugi";
 
 export const runtime = "nodejs";
 
@@ -9,9 +10,9 @@ export async function POST(request: Request) {
   const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
   const czat = process.env.TELEGRAM_CHAT_ID?.trim();
   if (token && czat) {
-    const { temat, pilnosc, termin } = dane.data;
+    const { rodzaj, pilnosc, termin } = dane.data;
     const text =
-      `Nowa wizyta z demo. Temat: ${temat ? NAZWY_TEMATOW[temat] : "nie podano"}. ` +
+      `Nowa wizyta z demo. Wizyta: ${rodzaj ? USLUGI[rodzaj].nazwa : "nie podano"}. ` +
       `Pilność: ${pilnosc ? NAZWY_PILNOSCI[pilnosc] : "nie podano"}. ` +
       `Termin: ${termin.replace(/\s+/g, " ").replace(/\.+$/, "")}.`;
     try {

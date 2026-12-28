@@ -1,40 +1,35 @@
 import { setTimeout as czekaj } from "node:timers/promises";
-import { APIError } from "openai";
-import { czyAlarm } from "@/lib/alarm";
-import { zapytajModel } from "@/lib/deepseek";
-import { bezWizyt } from "@/lib/kalendarz";
-import { ulozTerminarz } from "@/lib/przyklady";
-import { odpowiedzZeScenariusza } from "@/lib/scenariusze";
-import { zapytanieSchema } from "@/lib/schemat";
-import { zastosujZasady } from "@/lib/zasady";
+import { odpowiedzAi, odpowiedzBezAi } from "@/lib/asystent";
+import { terazWWarszawie, type Termin } from "@/lib/kalendarz";
+import { wolnoZapytacAi } from "@/lib/limit";
+import { kluczOpenAi } from "@/lib/model";
+import { zapytanieSchema, type OdpowiedzApi, type Zapytanie } from "@/lib/schemat";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 30;
 
+type Kto = { ip: string; sygnal: AbortSignal };
+
+/** Odpowiada AI, a gdy to niemożliwe, prostsza wersja po słowach kluczowych. Pacjent zawsze dostaje odpowiedź. */
+async function odpowiedz(dane: Zapytanie, teraz: Termin, { ip, sygnal }: Kto): Promise<OdpowiedzApi> {
+  if (!kluczOpenAi()) await czekaj(700);
+  else if (wolnoZapytacAi(ip)) {
+    try {
+      return await odpowiedzAi(dane, teraz, { sygnal });
+    } catch (e) {
+      // Bez treści rozmowy: w logach zostaje sam rodzaj błędu.
+      if (!sygnal.aborted) console.error("AI nie odpowiedziało:", e instanceof Error ? e.name : "nieznany błąd");
+    }
+  }
+  return odpowiedzBezAi(dane, teraz);
+}
+
+/** Odpowiedź idzie w całości: strona najpierw wypełnia pola karty, a dopiero potem pokazuje wiadomość. */
 export async function POST(request: Request) {
   const zapytanie = zapytanieSchema.safeParse(await request.json().catch(() => null));
   if (!zapytanie.success) return Response.json({ blad: "nieprawidlowe" }, { status: 400 });
-  const { messages: wiadomosci, lead, pilnosc, termin, zajete } = zapytanie.data;
-  const { wolne, teraz } = ulozTerminarz();
-  const dane = { wiadomosci, lead, pilnosc, termin, wolne: bezWizyt(wolne, zajete), teraz };
 
-  const klucz = process.env.DEEPSEEK_API_KEY?.trim();
-  if (!klucz) {
-    await czekaj(600);
-    const model = odpowiedzZeScenariusza(wiadomosci, lead);
-    return Response.json(zastosujZasady({ ...dane, model, tryb: "przykladowy" }));
-  }
-
-  try {
-    const model = await zapytajModel(klucz, dane);
-    return Response.json(zastosujZasady({ ...dane, model, tryb: "ai" }));
-  } catch (e) {
-    // Tylko kod błędu, nigdy treść rozmowy.
-    const kod = e instanceof APIError ? (e.status ?? "brak połączenia") : "zły JSON";
-    console.error("Rozmowa: model nie odpowiedział, kod:", kod);
-    if (czyAlarm(wiadomosci.at(-1)?.content ?? "")) {
-      return Response.json(zastosujZasady({ ...dane, model: null, tryb: "ai" }));
-    }
-    return Response.json({ blad: "niedostepny" }, { status: 503 });
-  }
+  const ip = request.headers.get("x-forwarded-for")?.split(",")[0].trim() || "lokalnie";
+  const calosc = await odpowiedz(zapytanie.data, terazWWarszawie(), { ip, sygnal: request.signal });
+  return Response.json(calosc, { headers: { "Cache-Control": "no-store" } });
 }

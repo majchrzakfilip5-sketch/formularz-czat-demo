@@ -37,7 +37,17 @@ float korzenie(vec3 p) {
   float t = elipsoida(p - vec3(0.0, -0.13, 0.0), vec3(0.405, 0.38, 0.385));
   return smin(t, smin(m, r, 0.05), 0.15);
 }
+#ifdef LUSTERKO
+// Lusterko pokazuje koronę z góry, więc bruzdy muszą się wić jak w prawdziwym zębie, a nie krzyżować pod linijkę.
+vec3 kreteBruzdy(vec3 p) {
+  float g = smoothstep(0.22, 0.44, p.y) * smoothstep(0.56, 0.30, length(p.xz));
+  p.xz += g * (vec2(0.052 * sin(p.z * 7.0 + 0.5), 0.046 * sin(p.x * 7.5 + 2.3)) + 0.010 * vec2(sin(p.z * 21.0 + 1.0), cos(p.x * 18.0)));
+  return p;
+}
+float zab(vec3 p) { return 0.78 * smin(trzonKorona(kreteBruzdy(p)), korzenie(p), 0.05); }
+#else
 float zab(vec3 p) { return smin(trzonKorona(p), korzenie(p), 0.05); }
+#endif
 
 // Nerw jako wiązka włókien: skręcone w kanałach korzeni, rozchodzą się w komorze ku guzkom.
 // Środek każdego włókna jest funkcją wysokości, więc wystarcza jedno sprawdzenie na włókno.
@@ -294,7 +304,10 @@ void sciezka(vec3 ro, vec3 rd) {
   bool lustro = false, wSrodku = false, odbicie = false;
 #ifdef SZKLO
   // Guzki załamują obraz nerwu na sam czubek korony i wygląda to jak czerwone plamy. Pokazujemy go tylko tam, gdzie jest.
-  bool widacNerw = obokNerwu(ro, rd) < mix(0.07, 0.12, los());
+  float doNerwu = obokNerwu(ro, rd);
+  bool widacNerw = doNerwu < mix(0.07, 0.12, los());
+  // Ile światła otoczenia dostają zgubione promienie. Tylko w korzeniach i poza konturem: w koronie ciemne załamania robią szkło szkłem.
+  float wypelnij = 0.0;
 #endif
   for (int odb = min(uProbka, 0); odb < 9; odb++) {
     if (odb > 2) { float q = clamp(max(waga.x, max(waga.y, waga.z)), 0.05, 1.0); if (los() > q) return; waga /= q; }
@@ -335,10 +348,12 @@ void sciezka(vec3 ro, vec3 rd) {
         bezposrednie(ro, n, waga, false);
         rd = polkula(n); lustro = false; continue;
       }
-      if (!wyszlo) return;
+      if (!wyszlo) { L[SWIATEL] += waga * uTlo * wypelnij; return; }
       vec3 n = normalnaZ(ro, 0.0012);
       vec3 r = refract(rd, -n, 1.17);
       float c = clamp(dot(rd, n), 0.0, 1.0);
+      // Promień uwięziony w szkle nie gaśnie do czerni, tylko oddaje światło otoczenia.
+      if (odb > 4 && los() < wypelnij) { L[SWIATEL] += waga * uTlo * 1.3; return; }
       if (r == vec3(0.0) || los() < fresnel(c, 0.04)) { rd = reflect(rd, -n); ro -= n * 0.003; }
       else { rd = r; ro += n * 0.003; wSrodku = false; }
       lustro = true;
@@ -378,6 +393,10 @@ void sciezka(vec3 ro, vec3 rd) {
     // odszumianie ma widzieć krawędzie w odbiciu, a nie samą płaską taflę
     if (odb == 1 && odbicie && !z) pierwsza = vec4(k ? nk : vec3(0.0), 4.0);
 #endif
+#ifdef SZKLO
+    // Szkło załamuje obraz tego, co jest poza kadrem. Ciemny dół pokoju robił w nim czarne dziury.
+    if (!z && !k && los() < wypelnij) { L[SWIATEL] += waga * uTlo; return; }
+#endif
     if (!z && !k) { L[SWIATEL] += waga * uPokoj * mix(0.35, 1.0, smoothstep(-0.2, 0.9, rd.y)); return; }
 
     if (z && (!k || t < tk)) {
@@ -387,6 +406,12 @@ void sciezka(vec3 ro, vec3 rd) {
       else if (odb == 1 && odbicie) pierwsza = vec4(n, 5.0);
       float c = clamp(dot(n, -rd), 0.0, 1.0), F = fresnel(c, 0.045);
 #ifdef SZKLO
+      // Jak filtr polaryzacyjny w aparacie: lampa odbita w szkle nie kładzie się bladą plamą na nerwie.
+      if (odb == 0) {
+        float dol = smoothstep(0.06, -0.05, doObiektu(p).y);
+        F *= mix(1.0, smoothstep(0.10, 0.24, doNerwu), dol);
+        wypelnij = 0.85 * dol * smoothstep(0.22, 0.60, c);
+      }
       if (los() < max(F, 0.15)) { waga *= F / max(F, 0.15); rd = reflect(rd, n); ro = p + n * 0.002; lustro = true; continue; }
       waga *= (1.0 - F) / (1.0 - max(F, 0.15));
       rd = refract(rd, n, 1.0 / 1.17); ro = p - n * 0.003; wSrodku = true; lustro = true;
@@ -414,6 +439,10 @@ void sciezka(vec3 ro, vec3 rd) {
     // karton: całkiem matowy, bo połysk robił w tle plamy od lamp
     vec3 p = ro + rd * tk;
     if (odb == 0) pierwsza = vec4(nk, 2.0);
+#ifdef SZKLO
+    // Przez szkło widać też fragmenty tła, do których nie sięga żadna lampa. Bez tego byłyby w zębie czarne plamy.
+    else if (los() < wypelnij) { L[SWIATEL] += waga * uTlo * 1.3; return; }
+#endif
     waga *= uTlo;
     ro = p + nk * 0.002;
     bezposrednie(ro, nk, waga, false);

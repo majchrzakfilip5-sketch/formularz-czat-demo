@@ -48,12 +48,15 @@ export class Studio {
   private gl: WebGL2RenderingContext;
   private miejsca: Record<string, WebGLUniformLocation | null>;
   private skala = 1;
+  private program: WebGLProgram;
+  private bufor: WebGLBuffer;
+  private tekstury: WebGLTexture[] = [];
 
   constructor(private plotno: HTMLCanvasElement) {
     const gl = plotno.getContext("webgl2", { alpha: false, antialias: false, depth: false, failIfMajorPerformanceCaveat: true });
     if (!gl) throw new Error("brak karty graficznej");
     this.gl = gl;
-    const p = gl.createProgram();
+    const p = (this.program = gl.createProgram());
     for (const [typ, kod] of [[gl.VERTEX_SHADER, WIERZ], [gl.FRAGMENT_SHADER, KOD]] as const) {
       const s = gl.createShader(typ)!;
       gl.shaderSource(s, kod);
@@ -63,7 +66,8 @@ export class Studio {
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? "shader");
     gl.useProgram(p);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    this.bufor = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.bufor);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     const a = gl.getAttribLocation(p, "a");
     gl.enableVertexAttribArray(a);
@@ -87,7 +91,9 @@ export class Studio {
     for (const [i, obraz] of obrazy.entries()) {
       if (sygnal.aborted) return;
       gl.activeTexture(gl.TEXTURE0 + i);
-      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+      gl.deleteTexture(this.tekstury[i] ?? null);
+      this.tekstury[i] = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, this.tekstury[i]);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, obraz);
       gl.generateMipmap(gl.TEXTURE_2D);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -119,7 +125,15 @@ export class Studio {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
+  /**
+   * Zwalnia pamięć karty, ale nie wyłącza kontekstu (loseContext). Płótno ma jeden kontekst na całe życie,
+   * a w `next dev` React montuje komponent dwa razy na tym samym płótnie, więc drugi raz dostałby martwy.
+   */
   zamknij() {
-    this.gl.getExtension("WEBGL_lose_context")?.loseContext();
+    const { gl } = this;
+    this.tekstury.forEach((t) => gl.deleteTexture(t));
+    this.tekstury = [];
+    gl.deleteBuffer(this.bufor);
+    gl.deleteProgram(this.program);
   }
 }

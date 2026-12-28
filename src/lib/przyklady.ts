@@ -1,38 +1,35 @@
 import {
-  CZAS_WIZYTY, DNI_W_WIDOKU, dniOtwarte, dzienTygodnia, grafik, OSTATNI_WIDOK, terazWWarszawie, wolneTerminy, type Blok,
+  DNI_W_WIDOKU, dniOtwarte, dzienTygodnia, grafik, miesciSie, OSTATNI_WIDOK, tenSam, terazWWarszawie, wolneTerminy, type Blok, type Przedzial,
   type Termin,
 } from "./kalendarz.ts";
-import { NAZWY_TEMATOW, PUSTY_LEAD, type Wiadomosc, type Wizyta } from "./schemat.ts";
+import { PUSTA_NOTATKA, type Wizyta, type Wpis } from "./schemat.ts";
+import { minutyWizyty, USLUGI } from "./uslugi.ts";
 
-const rozmowa = (...teksty: string[]): Wiadomosc[] =>
+const rozmowa = (...teksty: string[]): Wpis[] =>
   teksty.map((content, i) => ({ role: i % 2 === 0 ? "user" : "assistant", content }));
 
 /** Zmyślone wizyty umówione przez rozmowę. Terminy liczą się od dziś, żeby kalendarz zawsze był bieżący. */
-const PRZYKLADY: (Omit<Wizyta, "termin"> & { kiedy: (dni: string[]) => Termin })[] = [
+const PRZYKLADY: (Omit<Wizyta, "termin" | "minuty"> & { kiedy: (dni: string[]) => Termin })[] = [
   {
     id: "przyklad-1",
     imie: "Marta",
     telefon: "500 000 101",
     kiedy: (dni) => ({ dzien: dni[0], start: 11 * 60 }),
     pilnosc: "pilne",
-    lead: {
-      ...PUSTY_LEAD,
-      temat: "bol",
+    notatka: {
+      ...PUSTA_NOTATKA,
+      rodzaj: "wypelnienie",
+      coSieStalo: "złamany po upadku na rowerze",
       opis: "Złamany ząb po upadku na rowerze.",
       odKiedy: "od dziś rano",
       nasilenie: 7,
-      preferowanyTermin: "jak najszybciej",
-      uwagi: "Bez gorączki, lekka opuchlizna wargi.",
+      wazne: [{ co: "leki", cytat: "biorę Xarelto" }],
     },
     rozmowa: rozmowa(
-      "Dziś rano spadłam z roweru i złamał mi się ząb",
-      "Przykro mi, to musiało być nieprzyjemne. Jak mocno boli w skali od 0 do 10?",
-      "7",
-      "To brzmi na pilną sprawę. Czy widać opuchliznę albo jest gorączka?",
-      "Lekko spuchnięta warga, gorączki nie ma",
-      "Zapisane dla dentysty. Kiedy pasuje Ci wizyta?",
-      "Jak najszybciej",
-      "Złamany ząb i lekka opuchlizna wargi są w notatce. Poniżej są najbliższe wolne godziny.",
+      "Dziś rano spadłam z roweru i złamał mi się ząb, boli tak na 7",
+      "Przykro mi, to musiało być nieprzyjemne. Zapisuję to jako pilne. Czy są jakieś leki przyjmowane na stałe?",
+      "Tak, biorę Xarelto",
+      "Dziękuję, to ważne. Dentysta zobaczy to na samej górze notatki. Poniżej są najbliższe godziny.",
     ),
   },
   {
@@ -44,20 +41,10 @@ const PRZYKLADY: (Omit<Wizyta, "termin"> & { kiedy: (dni: string[]) => Termin })
       start: 17 * 60 + 30,
     }),
     pilnosc: "planowe",
-    lead: {
-      ...PUSTY_LEAD,
-      temat: "implant",
-      opis: "Brakuje dolnej szóstki po lewej stronie.",
-      odKiedy: "od około roku",
-      preferowanyTermin: "wtorek lub czwartek po 17",
-    },
+    notatka: { ...PUSTA_NOTATKA, rodzaj: "implant", zab: "dolna lewa szóstka", opis: "Brakuje dolnej szóstki po lewej stronie.", odKiedy: "od około roku" },
     rozmowa: rozmowa(
-      "Ile kosztuje implant?",
-      "Implant z koroną kosztuje od 6500 zł, a dokładną cenę poda lekarz po badaniu. Którego zęba brakuje?",
-      "Dolna szóstka po lewej, od około roku",
-      "Dziękuję, zapisane. Kiedy pasuje Ci konsultacja?",
-      "Wtorek lub czwartek po 17",
-      "Brak dolnej szóstki po lewej jest w notatce. Poniżej są wolne godziny w te dni.",
+      "Ile kosztuje implant? Nie mam dolnej szóstki po lewej od roku, mogę tylko we wtorek albo czwartek po 17",
+      "Implant z koroną kosztuje od 6500 zł, a dokładną cenę poda lekarz po badaniu. Poniżej są godziny we wtorki i czwartki po 17.",
     ),
   },
   {
@@ -66,21 +53,18 @@ const PRZYKLADY: (Omit<Wizyta, "termin"> & { kiedy: (dni: string[]) => Termin })
     telefon: "500 000 103",
     kiedy: (dni) => ({ dzien: dni[1], start: 9 * 60 + 30 }),
     pilnosc: "wkrotce",
-    lead: {
-      ...PUSTY_LEAD,
-      temat: "dziecko",
-      opis: "Pięcioletnia córka skarży się na ząb przy jedzeniu słodyczy.",
+    notatka: {
+      ...PUSTA_NOTATKA,
+      rodzaj: "dziecko",
+      opis: "Pięcioletnia córka, ząb boli przy słodyczach. Pierwsza wizyta u dentysty.",
       odKiedy: "od kilku dni",
-      preferowanyTermin: "jak najszybciej, rano",
-      uwagi: "Pierwsza wizyta u dentysty, dziecko boi się lekarzy.",
+      wazne: [{ co: "lęk", cytat: "trochę boi się lekarzy" }],
     },
     rozmowa: rozmowa(
       "Córka ma 5 lat i od kilku dni boli ją ząb, jak je słodycze",
       "Przykro mi, że ją boli. Czy to będzie jej pierwsza wizyta u dentysty?",
       "Tak, i trochę boi się lekarzy",
-      "Rozumiem, zapiszę to, żeby wizyta była spokojna. Kiedy pasuje Wam termin?",
-      "Jak najszybciej, rano",
-      "Ból przy słodyczach i pierwsza wizyta są w notatce. Poniżej są wolne poranne godziny.",
+      "Rozumiem. Dentysta będzie o tym wiedzieć i zacznie spokojnie. Poniżej są najbliższe godziny.",
     ),
   },
   {
@@ -89,44 +73,47 @@ const PRZYKLADY: (Omit<Wizyta, "termin"> & { kiedy: (dni: string[]) => Termin })
     telefon: "500 000 104",
     kiedy: (dni) => ({ dzien: dni.find((d) => dzienTygodnia(d) === 6) ?? dni[2], start: 12 * 60 + 30 }),
     pilnosc: "planowe",
-    lead: {
-      ...PUSTY_LEAD,
-      temat: "przeglad",
-      opis: "Chce zrobić przegląd i higienizację.",
-      ostatniaWizyta: "ponad 3 lata temu",
-      preferowanyTermin: "w sobotę",
-    },
+    notatka: { ...PUSTA_NOTATKA, rodzaj: "przeglad", opis: "Przegląd i usunięcie kamienia. Ostatnia wizyta ponad 3 lata temu." },
     rozmowa: rozmowa(
-      "Chcę zrobić przegląd i usunąć kamień",
-      "Zapisane, przegląd i usunięcie kamienia. Kiedy była ostatnia wizyta u dentysty?",
-      "Ponad 3 lata temu",
-      "Dziękuję. Kiedy pasuje Ci wizyta?",
-      "W sobotę",
-      "Przegląd z higienizacją jest w notatce. Poniżej są wolne godziny w sobotę.",
+      "Przegląd i kamień, ostatnio ponad 3 lata temu, najlepiej w sobotę",
+      "Dobrze, zapisuję przegląd z higienizacją. Poniżej są godziny w sobotę.",
     ),
   },
 ];
 
 export function wizytyZRozmow(teraz: Termin): Wizyta[] {
   const dni = dniOtwarte({ ...teraz, start: 0 }, 12);
-  return PRZYKLADY.map(({ kiedy, ...p }) => ({ ...p, termin: kiedy(dni) }));
+  return PRZYKLADY.map(({ kiedy, ...p }) => ({ ...p, termin: kiedy(dni), minuty: minutyWizyty(p.notatka.rodzaj) }));
 }
 
+export const przedzialWizyty = (w: Pick<Wizyta, "termin" | "minuty">): Przedzial => ({ ...w.termin, koniec: w.termin.start + w.minuty });
+
+/** Imię, a gdy pacjent zostawił tylko adres, to adres. */
+export const podpis = (w: Wizyta) => w.imie || w.email || "Pacjent";
+
 export const jakoBlok = (w: Wizyta): Blok => ({
-  ...w.termin,
+  ...przedzialWizyty(w),
   id: w.id,
-  koniec: w.termin.start + CZAS_WIZYTY,
-  imie: w.imie,
-  sprawa: w.lead.temat ? NAZWY_TEMATOW[w.lead.temat] : "wizyta",
+  imie: podpis(w),
+  sprawa: w.notatka.rodzaj ? USLUGI[w.notatka.rodzaj].sprawa : "wizyta",
 });
 
 export const wizytyPrzykladowe = (teraz: Termin): Blok[] => wizytyZRozmow(teraz).map(jakoBlok);
 
 export type Terminarz = { teraz: Termin; dni: string[]; zajete: Blok[]; wolne: Termin[] };
 
-/** Jedno źródło wolnych godzin: z tej samej listy korzysta kalendarz na stronie i asystent na serwerze. */
-export function ulozTerminarz(teraz: Termin = terazWWarszawie()): Terminarz {
+/**
+ * Jedno źródło wolnych godzin: z tej samej listy korzysta kalendarz na stronie i asystent na serwerze.
+ * Wizyty pacjenta zna tylko jego przeglądarka, dlatego przychodzą osobno.
+ */
+export function ulozTerminarz(teraz: Termin = terazWWarszawie(), minuty?: number, pacjenta: Przedzial[] = []): Terminarz {
   const dni = dniOtwarte(teraz, DNI_W_WIDOKU * OSTATNI_WIDOK);
   const zajete = grafik(dni, wizytyPrzykladowe(teraz));
-  return { teraz, dni, zajete, wolne: wolneTerminy(dni, zajete, teraz) };
+  return { teraz, dni, zajete, wolne: wolneTerminy(dni, [...zajete, ...pacjenta], teraz, minuty) };
+}
+
+/** Czy zapisana wizyta zmieści się o swojej godzinie także z inną długością. Jej samej nie liczymy jako przeszkody. */
+export function zmiesciSieNadal(zapisana: Termin, minuty: number, pacjenta: Przedzial[], teraz: Termin): boolean {
+  const { zajete } = ulozTerminarz(teraz);
+  return miesciSie(zapisana, minuty, [...zajete, ...pacjenta.filter((p) => !tenSam(p, zapisana))]);
 }

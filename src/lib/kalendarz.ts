@@ -3,7 +3,8 @@
  * Grafik jest zmyślony, ale stały: ten sam dzień wygląda tak samo u pacjenta, w panelu i na serwerze.
  */
 export type Termin = { dzien: string; start: number };
-export type Blok = Termin & { koniec: number; imie: string; sprawa: string; id: string };
+export type Przedzial = Termin & { koniec: number };
+export type Blok = Przedzial & { imie: string; sprawa: string; id: string };
 
 export const CZAS_WIZYTY = 60;
 export const OTWARCIE = 8 * 60;
@@ -36,10 +37,6 @@ export const dzienMiesiaca = (dzien: string) =>
 export const nazwaDnia = (dzien: string) => DNI[dzienTygodnia(dzien)];
 export const skrotDnia = (dzien: string) => DNI_KROTKO[dzienTygodnia(dzien)];
 export const opisTerminu = (t: Termin) => `${nazwaDnia(t.dzien)}, ${dzienMiesiaca(t.dzien)}, ${godzina(t.start)}`;
-/** Wolne godziny, które nie nachodzą na podane wizyty. */
-export const bezWizyt = (wolne: Termin[], wizyty: Termin[]) =>
-  wolne.filter((w) => !wizyty.some((z) => z.dzien === w.dzien && Math.abs(z.start - w.start) < CZAS_WIZYTY));
-
 export const tenSam = (a: Termin | null, b: Termin | null) =>
   a !== null && b !== null && a.dzien === b.dzien && a.start === b.start;
 
@@ -101,7 +98,7 @@ const SPRAWY: [nazwa: string, minuty: number][] = [
   ["wypełnienie", 60],
   ["kontrola", 30],
   ["bonding", 90],
-  ["konsultacja", 60],
+  ["konsultacja", 30],
 ];
 
 function dzienPracy(dzien: string): Blok[] {
@@ -125,17 +122,17 @@ function dzienPracy(dzien: string): Blok[] {
   return bloki;
 }
 
-const nachodza = (a: Blok, b: Blok) => a.dzien === b.dzien && a.start < b.koniec && b.start < a.koniec;
+const nachodza = (a: Przedzial, b: Przedzial) => a.dzien === b.dzien && a.start < b.koniec && b.start < a.koniec;
 
 const wedlugCzasu = (a: Termin, b: Termin) => a.dzien.localeCompare(b.dzien) || a.start - b.start;
 
-function wolneWDniu(dzien: string, zajete: Blok[]): Termin[] {
+function wolneWDniu(dzien: string, zajete: Przedzial[], minuty = CZAS_WIZYTY): Termin[] {
   const g = godzinyOtwarcia(dzien);
   if (!g) return [];
   const wynik: Termin[] = [];
   let t = g[0];
-  for (const b of [...zajete, { start: g[1], koniec: g[1] }]) {
-    for (; t + CZAS_WIZYTY <= b.start; t += CZAS_WIZYTY) wynik.push({ dzien, start: t });
+  for (const b of [...zajete.toSorted(wedlugCzasu), { start: g[1], koniec: g[1] }]) {
+    for (; t + minuty <= Math.min(b.start, g[1]); t += minuty) wynik.push({ dzien, start: t });
     t = Math.max(t, b.koniec);
   }
   return wynik;
@@ -160,27 +157,53 @@ export function grafik(dni: string[], stale: Blok[] = []): Blok[] {
 }
 
 /** Wszystko poza wolnymi godzinami, zlane w przedziały. Pacjent widzi, że jest zajęte, ale nie widzi cudzych wizyt. */
-export function zajetePrzedzialy(dni: string[], wolne: Termin[]): (Termin & { koniec: number })[] {
+export function zajetePrzedzialy(dni: string[], wolne: Termin[], minuty = CZAS_WIZYTY): Przedzial[] {
   return dni.flatMap((dzien) => {
     const [od, dokad] = godzinyOtwarcia(dzien) ?? [0, 0];
-    const wynik: (Termin & { koniec: number })[] = [];
+    const wynik: Przedzial[] = [];
     let start = od;
     for (const koniec of [...wolne.filter((w) => w.dzien === dzien).map((w) => w.start), dokad]) {
       if (koniec > start) wynik.push({ dzien, start, koniec });
-      start = koniec + CZAS_WIZYTY;
+      start = koniec + minuty;
     }
     return wynik;
   });
 }
 
-export const wolneTerminy = (dni: string[], zajete: Blok[], teraz: Termin): Termin[] =>
+export const wolneTerminy = (dni: string[], zajete: Przedzial[], teraz: Termin, minuty = CZAS_WIZYTY): Termin[] =>
   dni
-    .flatMap((dzien) => wolneWDniu(dzien, zajete.filter((z) => z.dzien === dzien)))
+    .flatMap((dzien) => wolneWDniu(dzien, zajete.filter((z) => z.dzien === dzien), minuty))
     .filter((w) => w.dzien > teraz.dzien || w.start >= teraz.start + CZAS_WIZYTY);
+
+/** Czy wizyta tej długości zmieści się od wybranej godziny. */
+export function miesciSie(t: Termin, minuty: number, zajete: Przedzial[]): boolean {
+  const g = godzinyOtwarcia(t.dzien);
+  const wizyta = { ...t, koniec: t.start + minuty };
+  return g !== null && t.start >= g[0] && wizyta.koniec <= g[1] && !zajete.some((z) => nachodza(z, wizyta));
+}
+
+/** Godziny, na które dentysta mógłby zostać dłużej. Wolno je zaproponować tylko jemu, nie pacjentowi. */
+export function pozaGrafikiem(teraz: Termin, przed: string | null, minuty: number, zajete: Przedzial[]): Termin[] {
+  const dni = Array.from({ length: 14 }, (_, i) => dodajDni(teraz.dzien, i)).filter((d) => d < (przed ?? dodajDni(teraz.dzien, 4)));
+  const realne = (t: Termin) =>
+    minutyMiedzy(teraz, t) >= 2 * CZAS_WIZYTY && !zajete.some((z) => nachodza(z, { ...t, koniec: t.start + minuty }));
+  const poZamknieciu = dni.flatMap((dzien) => {
+    const g = godzinyOtwarcia(dzien);
+    return g ? [{ dzien, start: g[1] }] : [];
+  });
+  // Dopiero gdy innej drogi nie ma: dzień wolny od pracy albo wczesny ranek w dniu, którego nie da się przesunąć.
+  const ostatecznie = [
+    ...dni.filter((d) => !godzinyOtwarcia(d)).flatMap((dzien) => [{ dzien, start: 10 * 60 }, { dzien, start: 18 * 60 }]),
+    ...(przed ? [{ dzien: przed, start: 7 * 60 }] : []),
+  ].sort(wedlugCzasu);
+  const lista = [poZamknieciu, ostatecznie].map((l) => l.filter(realne)).find((l) => l.length) ?? [];
+  // Najszybciej, jak się da, i najbliżej ważnego dnia.
+  return lista.length > 2 ? [lista[0], lista[lista.length - 1]] : lista;
+}
 
 // ---------- dopasowanie do słów pacjenta ----------
 
-const uprosc = (t: string) =>
+export const uprosc = (t: string) =>
   t.toLowerCase().replace(/ł/g, "l").normalize("NFD").replace(/\p{M}/gu, "").replace(/\s+/g, " ");
 
 const RDZENIE_DNI: [RegExp, number][] = [
@@ -192,66 +215,109 @@ const RDZENIE_DNI: [RegExp, number][] = [
   [/sobot|weekend/, 6],
 ];
 
-type Warunek = (t: Termin) => boolean;
+/** Kiedy pacjent może przyjść. Godziny to minuty od północy, "do" oznacza koniec wizyty. */
+export type Warunki = {
+  odDnia: string | null;
+  doDnia: string | null;
+  dni: number[];
+  bezDni: number[];
+  odGodziny: number | null;
+  doGodziny: number | null;
+};
+export const BEZ_WARUNKOW: Warunki = { odDnia: null, doDnia: null, dni: [], bezDni: [], odGodziny: null, doGodziny: null };
+export const saWarunki = (w: Warunki) => w.dni.length + w.bezDni.length > 0 || [w.odDnia, w.doDnia, w.odGodziny, w.doGodziny].some((x) => x !== null);
 
-function warunekDnia(t: string, dzis: string): Warunek | null {
+const dniWTekscie = (t: string) => RDZENIE_DNI.filter(([rdzen]) => rdzen.test(t)).map(([, nr]) => nr);
+
+function dniZTekstu(t: string, dzis: string): Partial<Warunki> {
+  const dzien = (ile: number) => ({ odDnia: dodajDni(dzis, ile), doDnia: dodajDni(dzis, ile) });
+  if (/pojutrze/.test(t)) return dzien(2);
+  if (/jutr/.test(t)) return dzien(1);
+  if (/\bdzi(s|siaj)\b/.test(t)) return dzien(0);
+
   const poniedzialek = dodajDni(dzis, -((dzienTygodnia(dzis) + 6) % 7));
-  const miedzy = (od: string, dokad: string) => (w: Termin) => w.dzien >= od && w.dzien <= dokad;
-  if (/pojutrze/.test(t)) return miedzy(dodajDni(dzis, 2), dodajDni(dzis, 2));
-  if (/jutr/.test(t)) return miedzy(dodajDni(dzis, 1), dodajDni(dzis, 1));
-  if (/\bdzi(s|siaj)\b/.test(t)) return miedzy(dzis, dzis);
-
-  const wybrane = RDZENIE_DNI.filter(([rdzen]) => rdzen.test(t)).map(([, nr]) => nr);
-  const wDzien: Warunek = (w) => wybrane.length === 0 || wybrane.includes(dzienTygodnia(w.dzien));
-  const wTygodniu = (od: number) => {
-    const zakres = miedzy(dodajDni(poniedzialek, od), dodajDni(poniedzialek, od + 6));
-    return (w: Termin) => zakres(w) && wDzien(w);
-  };
+  const dni = dniWTekscie(t);
+  const wTygodniu = (od: number) => ({ odDnia: dodajDni(poniedzialek, od), doDnia: dodajDni(poniedzialek, od + 6), dni });
   if (/za (dwa|2) tyg/.test(t)) return wTygodniu(14);
   if (/przyszl|nastepn|za tydzien/.test(t)) return wTygodniu(7);
   if (/w tym tygodniu/.test(t) && dzienTygodnia(dzis) !== 0) return wTygodniu(0);
-  return wybrane.length ? wDzien : null;
+  return { dni };
 }
 
-function warunekGodziny(t: string): Warunek | null {
+function godzinyZTekstu(t: string): Partial<Warunki> {
   const naMinuty = (h: string, m?: string) => Number(h) * 60 + Number(m ?? 0);
   const po = t.match(/\b(?:po|od) (?:godzinie )?(\d{1,2})(?:[:.](\d{2}))?\b/);
   const przed = t.match(/\b(?:przed|do) (?:godziny )?(\d{1,2})(?:[:.](\d{2}))?\b/);
-  if (po || przed) {
-    const od = po ? naMinuty(po[1], po[2]) : 0;
-    const dokad = przed ? naMinuty(przed[1], przed[2]) : 24 * 60;
-    return (w) => w.start >= od && w.start + (przed ? CZAS_WIZYTY : 0) <= dokad;
-  }
+  if (po || przed) return { odGodziny: po ? naMinuty(po[1], po[2]) : null, doGodziny: przed ? naMinuty(przed[1], przed[2]) : null };
   const okolo = t.match(/\b(?:o|na|okolo|kolo) (\d{1,2})(?:[:.](\d{2}))?\b/) ?? t.match(/\b(\d{1,2}):(\d{2})\b/);
   if (okolo) {
     const cel = naMinuty(okolo[1], okolo[2]);
-    return (w) => Math.abs(w.start - cel) <= 90;
+    return { odGodziny: cel - 90, doGodziny: cel + 90 + CZAS_WIZYTY };
   }
-  if (/przed ?poludni|\brano\b|z rana|porann/.test(t)) return (w) => w.start < 12 * 60;
-  if (/wiecz|po pracy/.test(t)) return (w) => w.start >= 16 * 60 + 30;
-  if (/po ?poludni/.test(t)) return (w) => w.start >= 12 * 60;
-  return null;
+  if (/przed ?poludni|\brano\b|z rana|porann/.test(t)) return { doGodziny: 12 * 60 + 30 };
+  if (/wiecz|po pracy/.test(t)) return { odGodziny: 16 * 60 + 30 };
+  if (/po ?poludni/.test(t)) return { odGodziny: 12 * 60 };
+  return {};
 }
 
-/** Do trzech wolnych terminów najbliższych temu, o co prosi pacjent. Zawsze tylko z listy wolnych. */
-export function dopasujTerminy(prosba: string | null, wolne: Termin[], dzis: string): Termin[] {
-  const t = uprosc(prosba ?? "");
-  const dzien = warunekDnia(t, dzis);
-  const pora = warunekGodziny(t);
-  const ok = (w: Termin, warunek: Warunek | null) => warunek?.(w) ?? true;
-  const poziomy = [
-    wolne.filter((w) => ok(w, dzien) && ok(w, pora)),
-    wolne.filter((w) => ok(w, dzien)),
-    wolne.filter((w) => ok(w, pora)),
-    wolne,
-  ];
+/** Czyta prośbę o termin bez AI, po słowach kluczowych. */
+export function warunkiZTekstu(prosba: string | null, dzis: string): Warunki {
+  const wykluczone: number[] = [];
+  const t = uprosc(prosba ?? "").replace(/\b(?:nie|oprocz|poza|bez)(?: moge)?(?: we?)? (\w+)(?: (?:i|ani|ani we?|i we?) (\w+))?/g, (calosc, ...slowa) => {
+    const dni = dniWTekscie(slowa.slice(0, 2).join(" "));
+    wykluczone.push(...dni);
+    return dni.length ? " " : calosc;
+  });
+  return { ...BEZ_WARUNKOW, ...dniZTekstu(t, dzis), ...godzinyZTekstu(t), bezDni: wykluczone };
+}
+
+const pasujeDzien = (w: Warunki, t: Termin) =>
+  (!w.odDnia || t.dzien >= w.odDnia) && (!w.doDnia || t.dzien <= w.doDnia) && (!w.dni.length || w.dni.includes(dzienTygodnia(t.dzien)));
+const pasujePora = (w: Warunki, t: Termin, minuty: number) =>
+  (w.odGodziny === null || t.start >= w.odGodziny) && (w.doGodziny === null || t.start + minuty <= w.doGodziny);
+const dozwolonyDzien = (w: Warunki, t: Termin) => !w.bezDni.includes(dzienTygodnia(t.dzien));
+
+/** Czy ta godzina spełnia wszystko, o co prosił pacjent. Pozostałe przygasają w kalendarzu. */
+export const spelnia = (w: Warunki, t: Termin, minuty = CZAS_WIZYTY) => dozwolonyDzien(w, t) && pasujeDzien(w, t) && pasujePora(w, t, minuty);
+
+/** Wolna godzina najbliżej tej, na którą wizyta się nie zmieściła. Pierwszeństwo mają godziny zgodne z prośbą. */
+export function najblizszaWolna(t: Termin, wolne: Termin[], w: Warunki, minuty = CZAS_WIZYTY): Termin | null {
+  const daleko = (x: Termin) => Math.abs(minutyMiedzy(t, x));
+  const pula = [wolne.filter((x) => spelnia(w, x, minuty)), wolne].find((l) => l.length) ?? [];
+  return pula.toSorted((a, b) => daleko(a) - daleko(b))[0] ?? null;
+}
+
+/** Do trzech wolnych godzin najbliższych prośbie, zawsze tylko z listy wolnych. */
+export function dopasujGodziny(w: Warunki, wolne: Termin[], minuty = CZAS_WIZYTY): { godziny: Termin[]; dokladnie: boolean } {
+  const dzien = (t: Termin) => pasujeDzien(w, t);
+  const pora = (t: Termin) => pasujePora(w, t, minuty);
+  const dozwolone = wolne.filter((t) => dozwolonyDzien(w, t));
+  const idealne = dozwolone.filter((t) => dzien(t) && pora(t));
   const wynik: Termin[] = [];
-  for (const kandydaci of poziomy) {
+  for (const kandydaci of [idealne, dozwolone.filter(dzien), dozwolone.filter(pora), dozwolone, wolne]) {
     // Najpierw po jednym z każdego dnia, żeby wybór był prawdziwy, potem reszta.
-    const pierwsze = kandydaci.filter((w, i) => kandydaci.findIndex((x) => x.dzien === w.dzien) === i);
-    for (const w of [...pierwsze, ...kandydaci]) {
-      if (wynik.length < 3 && !wynik.some((x) => tenSam(x, w))) wynik.push(w);
+    const pierwsze = kandydaci.filter((k, i) => kandydaci.findIndex((x) => x.dzien === k.dzien) === i);
+    for (const k of [...pierwsze, ...kandydaci]) {
+      if (wynik.length < 3 && !wynik.some((x) => tenSam(x, k))) wynik.push(k);
     }
+    // Gdy coś pasuje w pełni, nie dokładamy godzin, o które nikt nie prosił.
+    if (kandydaci === idealne && idealne.length) break;
   }
-  return wynik.sort(wedlugCzasu);
+  return { godziny: wynik.sort(wedlugCzasu), dokladnie: idealne.length > 0 };
+}
+
+const INNE_DNI: [RegExp, number][] = [...RDZENIE_DNI, [/niedziel/, 0]];
+
+/** Dzień, o którym mowa w zdaniu, np. "w niedzielę mam ślub". Zawsze w przyszłości. */
+export function dzienZTekstu(tekst: string, dzis: string): string | null {
+  const t = uprosc(tekst);
+  if (/pojutrze/.test(t)) return dodajDni(dzis, 2);
+  if (/jutr/.test(t)) return dodajDni(dzis, 1);
+  if (/\bdzi(s|siaj)\b/.test(t)) return dzis;
+  const za = t.match(/za (\d{1,2}|dwa|trzy|cztery) dni/);
+  if (za) return dodajDni(dzis, Number(za[1]) || { dwa: 2, trzy: 3, cztery: 4 }[za[1]]!);
+  if (/za tydzien/.test(t)) return dodajDni(dzis, 7);
+  if (/za (dwa|2) tygodnie/.test(t)) return dodajDni(dzis, 14);
+  const nr = INNE_DNI.find(([rdzen]) => rdzen.test(t))?.[1];
+  return nr === undefined ? null : dodajDni(dzis, (nr - dzienTygodnia(dzis) + 7) % 7 || 7);
 }
