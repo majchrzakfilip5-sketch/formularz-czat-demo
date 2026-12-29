@@ -58,9 +58,7 @@ mkdirSync(dokad, { recursive: true });
 const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', args: ['--use-angle=vulkan', '--ignore-gpu-blocklist', '--enable-gpu'] });
 const p = await b.newPage();
 await p.setContent(readFileSync(join(TU, 'studio.html'), 'utf8'));
-const s3 = readFileSync(join(TU, 'scena3.glsl'), 'utf8');
-const ksztalty = s3.slice(s3.indexOf('// ---------- klocki'), s3.indexOf('// ---------- siekacz'));
-await p.evaluate(([a, c]) => window.start(a, c), [readFileSync(join(TU, 'studio.glsl'), 'utf8').replace('//KSZTALTY', ksztalty), readFileSync(join(TU, 'odszum.glsl'), 'utf8')]);
+await p.evaluate(([a, c]) => window.start(a, c), [readFileSync(join(TU, 'studio.glsl'), 'utf8'), readFileSync(join(TU, 'odszum.glsl'), 'utf8')]);
 const nadpis = JSON.parse(process.env.KADR ?? '{}');
 for (const kolor of ktore.split(',')) for (const kadr of kadry.split(',')) for (const szklo of process.env.SZKLO ? [true] : kadr === 'wizyta' ? [false] : [false, true]) {
   const { prop, ...k } = { ...KADRY[kadr], ...nadpis }, w = kadr === 'pion' ? Math.round(+szer * 0.5) : +szer, h = Math.round(w * prop / 2) * 2;

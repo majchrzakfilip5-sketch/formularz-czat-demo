@@ -29,9 +29,68 @@ float los() {
   uint w = ((stanRng >> ((stanRng >> 28u) + 4u)) ^ stanRng) * 277803737u;
   return float((w >> 22u) ^ w) / 4294967296.0;
 }
-//KSZTALTY
 
-// Korzenie szersze przy szyjce niż w scena3: korona przechodzi w korzeń bez progu.
+// ---------- klocki ----------
+float smin(float a, float b, float k) {
+  float h = max(k - abs(a - b), 0.0) / k;
+  return min(a, b) - h * h * k * 0.25;
+}
+float smax(float a, float b, float k) { return -smin(-a, -b, k); }
+float elipsoida(vec3 p, vec3 r) {
+  float k0 = length(p / r), k1 = length(p / (r * r));
+  return k0 * (k0 - 1.0) / max(k1, 1e-4);
+}
+mat2 obr(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+
+// ---------- trzonowiec ----------
+float prostokatXZ(vec2 p, vec2 b, float r) {
+  vec2 q = abs(p) - b + r;
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+// wysokość guzka: stożek z zaokrąglonym czubkiem i delikatnymi listwami
+float guzek(vec2 p, vec2 c, float top, float nach) {
+  vec2 d = p - c;
+  float r = length(d);
+  return top - nach * (sqrt(r * r + 0.0064) - 0.08);
+}
+float trzonKorona(vec3 p) {
+  vec2 q = p.xz;
+  float g[4];
+  g[0] = guzek(q, vec2(-0.245, 0.235), 0.735, 0.80);
+  g[1] = guzek(q, vec2(0.235, 0.245), 0.710, 0.80);
+  g[2] = guzek(q, vec2(-0.235, -0.240), 0.780, 0.84);
+  g[3] = guzek(q, vec2(0.225, -0.235), 0.750, 0.84);
+  float m1 = -1e3, m2 = -1e3;
+  for (int i = 0; i < 4; i++) { if (g[i] > m1) { m2 = m1; m1 = g[i]; } else m2 = max(m2, g[i]); }
+  float roz = m1 - m2;                     // zero dokładnie na granicy guzków
+  float bruzda = exp(-roz * roz / 0.0011);
+  float h = -smin(-m1, -m2, 0.05);
+  // listwy brzeżne zamykają powierzchnię żującą z obu stron
+  h = -smin(-h, -(0.630 - 1.15 * max(p.x + 0.400, 0.0)), 0.08);
+  h = -smin(-h, -(0.615 - 1.15 * max(0.400 - p.x, 0.0)), 0.08);
+  h -= 0.040 * bruzda * smoothstep(0.52, 0.30, max(abs(p.x), abs(p.z)));
+  // ściana: najszersza w połowie wysokości, węższa przy szyjce i guzkach
+  float y = p.y - 0.30;
+  float sz = y > 0.0 ? 1.0 - 0.62 * y * y : 1.0 - 0.95 * y * y - 0.05 * smoothstep(0.0, -0.45, y);
+  float d = prostokatXZ(q, vec2(0.545, 0.500) * sz, 0.300 * sz);
+  d += 0.022 * bruzda * smoothstep(0.16, 0.50, p.y);
+  d = smax(d * 0.92, (p.y - h) * 0.70, 0.170);
+  // linia szyjki lekko faluje jak w prawdziwym zębie
+  float sy = -0.150 - 0.10 * (p.z * p.z - p.x * p.x);
+  return smax(d, (sy - p.y) * 0.95, 0.035);
+}
+float korzen(vec3 p, float strona, float dl, float promien, float wygiecie) {
+  const float Y0 = -0.10;
+  float t = clamp((Y0 - p.y) / dl, 0.0, 1.0);
+  float cx = strona * (0.205 + wygiecie * sin(PI * min(t * 0.92, 1.0)) * 0.13 + 0.02 * t);
+  float cz = 0.0;
+  float r = promien * pow(1.0 - t, 0.56) * (1.0 - 0.10 * sin(PI * t));
+  float y = p.y > Y0 ? p.y - Y0 : min(p.y - (Y0 - dl), 0.0);
+  float spl = mix(1.62, 1.18, t);
+  return (length(vec3(p.x - cx, (p.z - cz) / spl, y)) - r) * 0.80;
+}
+
+// Korzenie szerokie przy szyjce: korona przechodzi w korzeń bez progu.
 float korzenie(vec3 p) {
   float m = korzen(p, -1.0, 1.30, 0.226, 1.0), r = korzen(p, 1.0, 1.25, 0.220, 0.82);
   float t = elipsoida(p - vec3(0.0, -0.13, 0.0), vec3(0.405, 0.38, 0.385));
@@ -88,7 +147,6 @@ float wiazka(vec3 p) {
 }
 
 vec3 doObiektu(vec3 p) { p.xz = obr(uZab.x) * p.xz; p.xy = obr(uZab.y) * p.xy; return p; }
-vec3 naObiekt(vec3 d) { return doObiektu(d); }
 float zabS(vec3 p) { return zab(doObiektu(p)); }
 float nerwS(vec3 p) { return wiazka(doObiektu(p)); }
 
