@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   description: "Jak GPT-6 Luna umawia wizyty, na kim była sprawdzana i co robi AI, a co zwykły kod.",
 };
 
-const REPOZYTORIUM = "https://github.com/majchrzakfilip5-sketch/klinika";
+const REPOZYTORIUM = "https://github.com/majchrzakfilip5-sketch/formularz-czat-demo";
 
 /**
  * Fragmenty prawdziwych rozmów testowych z 28.12.2026, słowo w słowo. Zmyśleni są tylko pacjenci.
