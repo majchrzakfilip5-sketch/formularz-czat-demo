@@ -938,6 +938,15 @@ for (const t of ["górna prawa szóstka", "górny prawy, z tyłu", "dolna lewa j
   sprawdz("cudze wizyty pamięta z poprzednich wiadomości", oCudzych(["odwolaj wszystkie wizyty na jutro", "bol, ale pytalem o odwolanie wizyt na jutro"]) && !oCudzych(["odwolaj wszystkie wizyty na jutro", "to odwolaj moja wizyte"]) && !oCudzych(["chce odwolac wizyte"]));
   const smutny = (slowa: string) => zModelu(["chce tylko z kims pogadac", slowa, "nie wiem od czego zaczac"], { reply: "Przykro mi, że jest tak ciężko." }).bledy.some((b) => b.includes("116 123"));
   sprawdz("samotny dostaje telefon wsparcia", smutny("ciezko mi, nie mam z kim o tym pogadac") && smutny("nie mam za bardzo z kim porozmawiac") && !smutny("boli mnie zab, nie mam z kim zostawic dzieci"));
+  const ktory = (slowa: string, reply: string) => zModelu(["córkę boli ząb", slowa], { reply }).bledy.some((b) => b.includes("nie wie, który"));
+  for (const slowa of ["16:30 moze byc, tylko nie wiem ktory zab boli", "nie wie który, boli ją od wczoraj", "który to nie pamiętam", "ciężko powiedzieć który"]) sprawdz(`nie pyta, który ząb: ${slowa}`, ktory(slowa, "Dobrze, jutro o 16:30. Który ząb boli córkę?"));
+  sprawdz("pytanie o ząb zostaje, gdy można je zadać", !ktory("nie wiem ktory", "Bardziej z przodu czy z tyłu?") && !ktory("nie wiem w który dzień dam radę", "Który to ząb?") && !ktory("nie wiem która godzina", "Który to ząb?") && !ktory("nie wiem ktory", "Który zestaw godzin pasuje?") && !ktory("16:30 pasuje", "Który to ząb?"));
+  const GAZA = "Tak, proszę delikatnie docisnąć gazą.";
+  const wybity = (slowa: string, bot = "Proszę jechać na ostry dyżur stomatologiczny.") =>
+    zModelu([], { reply: GAZA }, { messages: [{ role: "user", content: "syn dostał piłką i wypadł mu ząb" }, { role: "assistant", content: bot }, { role: "user", content: slowa }] }).reply;
+  for (const slowa of ["Dobrze, jedziemy na SOR teraz. docisnąć gazą?", "już czekam na infolinii, docisnąć gazą?", "docisnąć gazą?", "jedziemy, wybity ząb trzymać w mleku?"]) sprawdz(`nie powtarza, dokąd jechać: ${slowa}`, wybity(slowa) === GAZA, wybity(slowa));
+  for (const slowa of ["nie jedziemy na SOR, docisnąć gazą?", "to jedziemy do was, docisnąć gazą?", "pojedziemy jutro, docisnąć gazą?"]) sprawdz(`przypomina, dokąd jechać: ${slowa}`, wybity(slowa).includes("SOR"), wybity(slowa));
+  sprawdz("mówi, dokąd jechać, jeśli jeszcze nie mówił", wybity("docisnąć gazą?", "Proszę włożyć ząb do mleka.").includes("SOR"));
   sprawdz("nie pyta o powód po odmowie", zModelu(["mam problem ale nie powiem jaki"], { reply: "Dobrze. Z czym będzie wizyta?" }).bledy.some((b) => b.includes("powodu")));
   sprawdz("gołe pytanie na start", /automat/.test(uwagi("Który to ząb?")) && !/automat/.test(uwagi("Oj, sprawdźmy to. Który to ząb?")), uwagi("Który to ząb?"));
   sprawdz("po trzech pytaniach o ząb koniec", /nie zadawaj/.test(stanZeba("bol", "dolna", "nie wiem", 3) ?? ""));

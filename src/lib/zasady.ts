@@ -10,7 +10,7 @@ import {
   PUSTA_NOTATKA, scalNotatke, type Granica, type Notatka, type OdpowiedzApi, type Pilnosc, type Rozumienie, type SzkicProsby, type Zapytanie,
 } from "./schemat.ts";
 import { wyciek } from "./straz.ts";
-import { DOSC_PYTAN, ilePytanOZab, odmawiaPowodu, pytaDrugiRaz, pytanieOSprawe, rodzajDlaDzieci, sprzecznosc, stanZeba } from "./pytania.ts";
+import { DOSC_PYTAN, ilePytanOZab, odmawiaPowodu, ileOsob, nieWieKtory, pytaDrugiRaz, pytaKtory, pytanieOSprawe, rodzajDlaDzieci, sprzecznosc, stanZeba } from "./pytania.ts";
 import { naZdania, TEKSTY } from "./teksty.ts";
 import { KWOTY, minutyWizyty } from "./uslugi.ts";
 import { oCudzych } from "./zmiana.ts";
@@ -193,6 +193,11 @@ export const mozeMleczny = (tekst: string) => {
 const PO_WSZYSTKIM = /\bpo dyzurze|\b(?:byl\w*|wroci\w*|jestem po) (?:\w+ ){0,3}(?:dyzur\w*|sor\w*|szpital\w*)|\b(?:lat|lata|rok|roku|miesiac\w*|miesiec\w*|tygodni\w*|tydzien) temu|\b(?:years?|months?|weeks?) ago/;
 /** Pacjent został wysłany na dyżur i nic nie mówi, że już tam był. */
 const maJechacNaDyzur = (odPacjenta: string[]) => odPacjenta.some(potrzebaPierwszejPomocy) && !odPacjenta.some((w) => PO_WSZYSTKIM.test(uprosc(w)) || NIE_WYBITY.test(uprosc(w)));
+const DOKAD = /dyżur|\bSOR\b|emergency|чергов|невідкладн/iu;
+const NIE_JEDZIE = /\bnie (?:po)?(?:jade|jedzie\w*)|\bdo (?:was|kliniki)\b|\bjutro\b/;
+/** Kto już usłyszał, dokąd jechać, nie potrzebuje tego w każdej odpowiedzi, chyba że chce czekać albo jechać do kliniki. */
+const juzWieDokad = (dane: Zapytanie, ostatnia: string) =>
+  dane.messages.some((m) => m.role === "assistant" && DOKAD.test(m.content)) && !NIE_JEDZIE.test(uprosc(ostatnia));
 
 const BEZ_POLOZENIA = /^(?:nic|nie wiem|nie wiadomo|brak)[\s.]*$|^(?:jakis |ten )?zab(?: (?:mi |sie |juz )*(?:rusza|boli|psuje|zlaman\w+|ukruszon\w+|kiwa|chwieje)\w*)*$/;
 /** „Wizyta dotyczy dziecka i psa”: żart albo pomyłka pacjenta, a dentysta leczy tylko ludzi. */
@@ -404,6 +409,7 @@ export function bledyOdpowiedzi(r: Rozumienie, dane: Zapytanie, teraz: Termin): 
       ...(odPacjenta.length > 2 && SAMOTNY.test(uprosc(odPacjenta.join(" "))) && ![r.reply, ...dane.messages.filter((m) => m.role === "assistant").map((m) => m.content)].some((x) => x.includes("116 123")) ? ["pacjent pisze o samotności: odpowiedz ciepło na jego słowa i podaj bezpłatny telefon wsparcia 116 123"] : []),
       ...(tresc.some((z) => CZAS_ZABIEGU.test(uprosc(z)) && ZABIEG.test(uprosc(z))) ? ["czasu zabiegu nie znasz, poda go dentysta po badaniu"] : []),
       ...(!KILKA_OSOB.test(uprosc(odPacjenta.join(" "))) && sprzecznosc(odPacjenta.at(-1) ?? "") === null && tresc.some((z) => pytaDrugiRaz(z, odPacjenta.slice(0, -1).join(" \n "), odPacjenta.at(-1) ?? "")) ? ["pacjent powiedział to już wcześniej w rozmowie, więc nie pytaj drugi raz"] : []),
+      ...(odPacjenta.every((w) => ileOsob(w) < 2) && odPacjenta.some(nieWieKtory) && tresc.some(pytaKtory) ? ["pacjent napisał, że nie wie, który to ząb, więc o to nie pytaj. Dentysta to ustali na wizycie"] : []),
       ...(puchnieZGoraczka(odPacjenta) && ![r.reply, ...dane.messages.filter((m) => m.role === "assistant").map((m) => m.content)].some((x) => /dyżur|\bSOR\b|emergency|чергов|невідкладн/iu.test(x)) ? ["opuchlizna razem z gorączką nie może czekać do jutra: skieruj jeszcze dziś na ostry dyżur stomatologiczny albo SOR, a przy kłopocie z oddychaniem lub przełykaniem pod 112, bez godzin w klinice"] : []),
       ...(POWITANIE.test(r.reply) && dane.messages.some((m) => m.role === "assistant" && POWITANIE.test(m.content)) ? ["powitanie już było, zacznij bez niego"] : []),
       ...(PO_NIEMIECKU.test(odPacjenta.at(-1) ?? "") && /[ąęłżźćśń]/i.test(r.reply) && !/[ąęłżźćśń]/i.test(odPacjenta.at(-1) ?? "") ? ["pacjent pisze po niemiecku, więc odpowiedz po niemiecku"] : []),
@@ -548,12 +554,12 @@ export function zastosujZasady(odModelu: Rozumienie, dane: Zapytanie, teraz: Ter
   else if (pytaONumer) reply = t.podajNumer;
   else if (obce) reply = t.cudzeWizyty;
   // „Proszę od razu jechać na dyżur” i zaraz „najbliżej mamy jutro” wykluczają się nawzajem.
-  if (!alarm && potrzebaPierwszejPomocy(ostatnia)) {
+  if (!alarm && potrzebaPierwszejPomocy(ostatnia) && !(prawda.length && juzWieDokad(dane, ostatnia) && maJechacNaDyzur(odPacjenta.slice(0, -1)))) {
     reply = mozeMleczny(odPacjenta.join(" \n ")) ? t.pierwszaPomocDziecko : t.pierwszaPomoc;
     if (!termin) proponowane = [];
   } else if (naDyzur && !pytaONumer) {
     const bezTerminow = prawda.filter((z) => !godzinyWTekscie(z).length && !/kalendarz|calendar|календар/i.test(z)).join(" ");
-    reply = [bezTerminow, /dyżur|\bSOR\b|emergency|чергов|невідкладн/iu.test(bezTerminow) ? "" : t.naDyzur].filter(Boolean).join(" ");
+    reply = [bezTerminow, (bezTerminow && juzWieDokad(dane, ostatnia)) || DOKAD.test(bezTerminow) ? "" : t.naDyzur].filter(Boolean).join(" ");
   }
   if (!reply) reply = t.zastepcze[ruch];
   // Obok „proszę dzwonić pod 112” pole na e-mail wyglądałoby jak propozycja, żeby poczekać na odpowiedź.

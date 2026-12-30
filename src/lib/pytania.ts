@@ -123,9 +123,17 @@ function brakujace({ rodzaj, zab, opis, coSieStalo }: Notatka, t: Teksty): strin
 
 const NIE_WIE = /\bnwm\b|\bniewiem\b|\bskad (?:ja )?mam wiedziec|\b(?:ch\wj|cholera|kto|bog) (?:go |to )?wie\b|\bnie (?:wiem|pamietam|mam pojecia|jestem pew|umiem|potrafie)|(?:trudno|ciezko) powiedziec|not sure|don.?t (?:know|remember)|no idea|не знаю|не пам/;
 export const powiedzialNieWiem = (tekst: string) => NIE_WIE.test(uprosc(tekst));
+const NIE_ZNA = "(?:nie (?:wie\\w*|pamieta\\w*|mam pojecia|umie\\w*|potrafi\\w*|jestem pew\\w*)|niewiem|nwm|(?:trudno|ciezko) powiedziec)";
+const KTORY_ZAB = "\\bktor(?:y|e|ego)\\b(?! (?:dzien|termin|zestaw))";
+const NIE_WIE_KTORY = new RegExp(`\\b${NIE_ZNA}\\b[^.!?\\n]{0,25}${KTORY_ZAB}|${KTORY_ZAB}[^.!?\\n]{0,25}\\b${NIE_ZNA}\\b`);
+/** „16:30 może być, tylko nie wiem który ząb”: pacjent mówi to sam, zanim ktokolwiek zapyta. */
+export const nieWieKtory = (tekst: string) => NIE_WIE_KTORY.test(uprosc(tekst));
+/** „Który to ząb?”. Pytanie, czy bardziej z przodu, czy z tyłu, jest łatwiejsze i nadal może paść. */
+export const pytaKtory = (zdanie: string) => zdanie.endsWith("?") && /\bktor[ye]\b.*\b(?:zab|zeby|bol\w*)\b/.test(uprosc(zdanie)) && !/przod|\btyl/.test(uprosc(zdanie));
+
 /** Kto na pytanie o ząb odpowiedział „nie wiem”, tego już o niego nie pytamy. */
 const nieWie = (wiadomosci: WpisRozmowy[]) =>
-  wiadomosci.some((w, i) => (w.role === "user" || w.role === "prywatne") && NIE_WIE.test(uprosc(w.content)) && wiadomosci[i - 1]?.role === "assistant" && pytanieOSprawe(wiadomosci[i - 1].content) !== null);
+  wiadomosci.some((w, i) => (w.role === "user" || w.role === "prywatne") && (nieWieKtory(w.content) || (NIE_WIE.test(uprosc(w.content)) && wiadomosci[i - 1]?.role === "assistant" && pytanieOSprawe(wiadomosci[i - 1].content) !== null)));
 
 /** „Dawaj termin”, „nie pytaj”, „wolę nie mówić”. */
 const NIE_CHCE =
