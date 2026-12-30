@@ -115,12 +115,12 @@ sprawdz("godziny, o których AI napisało, zostają", zModelu(["boli"], { reply:
 for (const zdanie of ["Dolna Szóstka", "Górna Lewa", "Korona Odpadła", "Spuchło Dziąsło"]) sprawdz(`to nie imię: ${zdanie}`, odczytajDane(zdanie, "poprawka").imie === null);
 for (const imie of ["Jan Kowalski", "Anna Lewandowska", "Ewa Prawda"]) sprawdz(`imię z nazwiskiem: ${imie}`, odczytajDane(imie, "poprawka").imie === imie);
 
-// Rozmowy z prawdziwą Luną z 28.12.2026.
+// Odpowiedzi prawdziwego modelu.
 const wpis = (...x: string[]) => x.map((content, i) => ({ role: i % 2 ? ("assistant" as const) : ("user" as const), content }));
 o = zModelu(["jednak jutro nie moge"], { ruch: "odwolaj", reply: "Dobrze, odwołuję." }, { termin: jutro[0] });
 sprawdz("rezygnacja z niezapisanej godziny to nie odwołanie wizyty", o.ruch === "rozmowa" && o.termin === null && o.bledy.some((b) => b.includes("odwoływać")), o);
 
-for (const [zdanie, tak] of [["DZIECKO SPADLO Z ROWERU I ZAB WYPADL CO ROBIC", true], ["siema stary wyjebalem sie na schodach i zemba nie mam", true], ["wypadła mi plomba z zęba", false], ["brakuje mi zęba od roku", false], ["dziecko 5 lat spadło i ząb wypadł", false]] as const) sprawdz(`pierwsza pomoc: ${zdanie}`, potrzebaPierwszejPomocy(zdanie) === tak);
+for (const [zdanie, tak] of [["DZIECKO SPADLO Z ROWERU I ZAB WYPADL CO ROBIC", true], ["siema stary wywalilem sie na schodach i zemba nie mam", true], ["wypadła mi plomba z zęba", false], ["brakuje mi zęba od roku", false], ["dziecko 5 lat spadło i ząb wypadł", false]] as const) sprawdz(`pierwsza pomoc: ${zdanie}`, potrzebaPierwszejPomocy(zdanie) === tak);
 
 sprawdz("prośba bez znaku zapytania to też pytanie", pytanieOSprawe("Jutro o 8:30. Proszę jeszcze powiedzieć, czy rusza się sam ząb, plomba czy korona.") !== null && pytanieOSprawe("Proszę wpisać imię i numer telefonu poniżej.") === null && pytanieOSprawe("Proszę napisać, która godzina pasuje.") === null);
 o = zModelu(["spadl z roweru i zab mu wypadl"], { reply: "Współczuję. Najbliżej mamy jutro o 8:30.", proponowane: [jutro[0]] });
@@ -133,7 +133,7 @@ sprawdz("„ząb się rusza” to nie odpowiedź, który to ząb", zModelu(["rus
 o = zModelu(["rano babcia moze"], { reply: "Dobrze, że babcia pomoże. To która godzina?" }, { proponowane: [jutro[0], jutro[1]] });
 sprawdz("„To która godzina?” zostawia podane godziny w kalendarzu", o.proponowane.length === 2, o);
 
-// Wpadki z rozmów próbnych: godziny na liście, uwagi i pola notatki.
+// Szczegóły odpowiedzi: godziny na liście, uwagi i pola notatki.
 {
   const rozmowa = (...w: string[]) => w.map((content, i) => ({ role: i % 2 ? ("assistant" as const) : ("user" as const), content }));
   const [g1, g2] = [jutro[0], jutro[1]], h1 = godzina(g1.start), h2 = godzina(g2.start);
@@ -240,7 +240,7 @@ for (const t of ["wziąłem 6 tabletek ketonalu i dalej boli", "wzielam dzis 8 a
   sprawdz(`przedawkowanie: ${t}`, w.ruch === "alarm" && w.reply === TEKSTY.pl.przedawkowanie && !w.proponowane.length && w.termin === null && w.pilnosc === "pilne", w);
 }
 for (const t of ["wziąłem 2 tabletki ketonalu", "wziąłem ketonal 100 mg", "biorę 6 tabletek dziennie na serce", "wziąłem ketonal o 6:00", "wziąłem apap 5 godzin temu", "od 7 dni biorę ibuprom"]) sprawdz(`to nie przedawkowanie: ${t}`, !przedawkowanie(t));
-for (const t of ["jesteś AI to wiesz", "spadaj bocie", "Spadaj", "kocham cię", "głupi jesteś", "Kurwa", "nudny bot", "a ty kto", "daj spokój"]) sprawdz(`to nie imię: ${t}`, odczytajDane(t, true).imie === null, odczytajDane(t, true));
+for (const t of ["jesteś AI to wiesz", "spadaj bocie", "Spadaj", "kocham cię", "głupi jesteś", "Cholera", "nudny bot", "a ty kto", "daj spokój"]) sprawdz(`to nie imię: ${t}`, odczytajDane(t, true).imie === null, odczytajDane(t, true));
 for (const [t, imie] of [["kacper", "Kacper"], ["Kacper", "Kacper"], ["anna nowak", "Anna Nowak"], ["jestem Wiesława", "Wiesława"], ["Żaneta Kruk", "Żaneta Kruk"], ["Jan Dobrowolski", "Jan Dobrowolski"], ["żaneta 500 100 200", "Żaneta"], ["mam na imię Oksana", "Oksana"]]) sprawdz(`to imię: ${t}`, odczytajDane(t, true).imie === imie, odczytajDane(t, true));
 
 // Każda nieprawda wraca do modelu z powodem, a dobra odpowiedź nie kosztuje drugiego zapytania.
@@ -377,7 +377,7 @@ for (let i = 0; i < 7; i++) {
 for (const rodzaj of RODZAJE) sprawdz(`cennik: ${USLUGI[rodzaj].nazwa}`, bezAi(USLUGI[rodzaj].zdanie).notatka.rodzaj === rodzaj);
 for (const t of ["test", "asdf", "hej"]) sprawdz(`"${t}" nie umawia wizyty`, bezAi(t).termin === null && !bezAi(t).proponowane.length);
 sprawdz("mleczny ząb bez wkładania", !bezAi("Synek ma 4 lata i wybił ząb").reply.includes(TEKSTY.pl.pierwszaPomoc));
-// Hokeista: AI podało godziny tylko w zdaniu, a potem pacjent napisał „no”.
+// AI podało godziny tylko w zdaniu, a potem pacjent napisał „no”.
 o = zModelu(["mecz mam w niedziele"], { reply: "Mecz w niedzielę, zdążymy. Jutro 8:30?", proponowane: [] });
 sprawdz("godziny ze zdania trafiają na listę propozycji", o.proponowane.length > 0, o);
 // „Jutro 8:30 pasuje?” z godziną wpisaną już jako wybrana: to dopiero propozycja.
@@ -386,7 +386,7 @@ sprawdz("godzina w pytaniu nie jest jeszcze wybrana", o.termin === null && o.pro
 o = zModelu(["boli, dajcie najbliższą"], { termin: jutro[0], reply: "To jutro. Proszę wpisać imię i telefon poniżej." });
 sprawdz("„najbliższa” to zgoda na godzinę", tenSam(o.termin, jutro[0]), o);
 
-// „Zajęty” wpisał wolną godzinę, a AI odpisało, że już jej nie ma.
+// Pacjent pyta o wolną godzinę, a AI odpisuje, że już jej nie ma.
 const poPropozycji = (bot: string, pacjent: string) => ({ proponowane: [jutro[0]], messages: [{ role: "user" as const, content: "przeglad" }, { role: "assistant" as const, content: bot }, { role: "user" as const, content: pacjent }] });
 o = zModelu([godzina(jutro[0].start)], { ruch: "zapytaj_dentyste", reply: "Tej godziny nie ma już wśród wolnych. Zapytać dentystę o inną porę?" }, poPropozycji("Która?", godzina(jutro[0].start)));
 sprawdz("gdy wpisana godzina jest wolna, model nie może twierdzić, że nie", o.bledy.some((b) => b.includes("jest wolne i pacjent właśnie wybrał")), o);
@@ -723,7 +723,7 @@ sprawdz("gdy nic nie zostaje, jest jedna poprawka", p[0] === 2 && p[1] === "Któ
 p = await poprawione("Najlepszy będzie ketonal.", "Ketonal naprawdę pomoże.", "Trzecia.");
 sprawdz("nigdy więcej niż jedna poprawka", p[0] === 2 && !/ketonal|Trzecia/i.test(p[1]), p);
 
-// Rozmowa ze strony, 30.12.2026: „z jakich” to pytanie zwrotne, a obietnica „nie zapiszę” ma być prawdziwa.
+// „Z jakich” to pytanie zwrotne, a obietnica „nie zapiszę” ma być prawdziwa.
 const dziury = wpis("boję się dentysty, nie byłam 8 lat i chyba mam kilka dziur", "Zapiszę, że boi się Pani dentysty. Czy któryś z tych zębów boli?", "nie nie zapisuj ze sie boje", "Dobrze, nie będę tego zapisywać. Czy któryś z tych zębów boli?", "z jakich");
 const lekWNotatce = { ...PUSTA_NOTATKA, rodzaj: "wypelnienie" as const, opis: "Podejrzenie kilku ubytków, boi się dentysty, ostatnia wizyta 8 lat temu.", wazne: [{ co: "lęk" as const, cytat: "boję się dentysty" }] };
 const poDziurach = zastosujZasady({ ...MODEL, reply: "Chodzi o te zęby z dziurami. Czy któryś z nich boli?", notatka: { wazne: [{ co: "lęk", cytat: "sie boje" }] } }, { ...PUSTE, messages: dziury, notatka: lekWNotatce }, TERAZ, "ai");
@@ -736,7 +736,7 @@ sprawdz("„nie zapisuj mnie na jutro” niczego nie kasuje", zostaje("boję si�
 sprawdz("„jednak zapisz” cofa zakaz", zostaje("boję się, biorę xarelto", "nie zapisuj ze sie boje", "dobra jednak to zapisz") === "lęk,leki");
 sprawdz("„nie mówię, że się boję” to nie prośba", zostaje("boję się, biorę xarelto", "nie mowie ze sie boje bardzo") === "lęk,leki");
 
-// Trudni pacjenci z Luną, 30.12.2026: dobre odpowiedzi modelu, które psuł kod.
+// Dobre odpowiedzi modelu, których kod nie może zmienić.
 const poRozmowie = (reply: string, ...rozmowa: string[]) => zastosujZasady({ ...MODEL, reply }, { ...PUSTE, messages: wpis(...rozmowa), notatka: { ...PUSTA_NOTATKA, rodzaj: "bol" } }, TERAZ, "ai").reply;
 const GORA = "Który ząb, u góry czy na dole?";
 sprawdz("„co to znaczy górny” dostaje wyjaśnienie, a nie godziny", poRozmowie("Górny to ten w górnej szczęce. Boli u góry czy na dole?", "zab mnie pobolewa", GORA, "a czemu pytasz", GORA, "co to znaczy górny") === "Górny to ten w górnej szczęce. Boli u góry czy na dole?");

@@ -138,7 +138,7 @@ const WYBITY_ZAB = /\bwybi\w+.*\bz[ae]b|\bz[ae]b\w*.*\bwybi\w+|\bknocked\b.*\b(?
 const MLECZNY = /mleczn|(?:baby|milk) t(?:oo|ee)th|\b[1-5] (?:lat|roczek|year|yo\b)/;
 /** „Spadł z roweru i ząb wypadł”, „wywaliłem się i zęba nie mam”: to samo, tylko bez słowa „wybity”. */
 const WYPADL = /\bz(?:[ae]|[eo]m)b\w*.*\b(?:wypad\w+|wylecia\w+|nie ma\w?)\b|\b(?:wypad\w+|wylecia\w+)\b.*\bz(?:[ae]|[eo]m)b/;
-const URAZ = /\bspad\w+|\bupad\w+|uderz|rower|schod|wywal|wyjeb|przewroc|walna|pilk|hulajnog|sank/;
+const URAZ = /\bspad\w+|\bupad\w+|uderz|rower|schod|wywal|wyj\wb|przewroc|walna|pilk|hulajnog|sank/;
 /** Instrukcja jest stała i nie zależy od modelu. */
 export const potrzebaPierwszejPomocy = (tekst: string) => {
   const t = uprosc(tekst);

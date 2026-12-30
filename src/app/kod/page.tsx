@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 const REPOZYTORIUM = "https://github.com/majchrzakfilip5-sketch/formularz-czat-demo";
 
 /**
- * Fragmenty prawdziwych rozmów testowych z 28.12.2026, słowo w słowo. Zmyśleni są tylko pacjenci.
+ * Fragmenty prawdziwych rozmów testowych, słowo w słowo. Zmyśleni są tylko pacjenci.
  * Każda skończyła się zapisaną wizytą i to ma być widać, bo po to klinice taka rozmowa.
  */
 const NAUKA: { nazwa: string; opis: string; pisze: string; rozmowa: [string, string][]; wizyta: string; rodzaj: Rodzaj }[] = [

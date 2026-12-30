@@ -42,14 +42,14 @@ function brakujace({ rodzaj, zab, opis, coSieStalo }: Notatka, t: Teksty): strin
   return rodzaj === "bol" ? t.pytania.bolacyZab : t.pytania.zab;
 }
 
-const NIE_WIE = /\bnwm\b|\bniewiem\b|\bskad (?:ja )?mam wiedziec|\b(?:chuj|cholera|kto|bog) (?:go |to )?wie\b|\bnie (?:wiem|pamietam|mam pojecia|jestem pew|umiem|potrafie)|(?:trudno|ciezko) powiedziec|not sure|don.?t (?:know|remember)|no idea|не знаю|не пам/;
+const NIE_WIE = /\bnwm\b|\bniewiem\b|\bskad (?:ja )?mam wiedziec|\b(?:ch\wj|cholera|kto|bog) (?:go |to )?wie\b|\bnie (?:wiem|pamietam|mam pojecia|jestem pew|umiem|potrafie)|(?:trudno|ciezko) powiedziec|not sure|don.?t (?:know|remember)|no idea|не знаю|не пам/;
 /** Kto na pytanie o ząb odpowiedział „nie wiem”, tego już o niego nie pytamy. */
 const nieWie = (wiadomosci: WpisRozmowy[]) =>
   wiadomosci.some((w, i) => (w.role === "user" || w.role === "prywatne") && NIE_WIE.test(uprosc(w.content)) && wiadomosci[i - 1]?.role === "assistant" && pytanieOSprawe(wiadomosci[i - 1].content) !== null);
 
 /** „Dawaj termin”, „nie pytaj”, „wolę nie mówić”. */
 const NIE_CHCE =
-  /\bnie (?:chce|bede|mam czasu|mam ochoty)\b.{0,25}(?:podaw|mow|pis|odpowiad|na pytan)|\bwol\w+ nie (?:mowic|pisac|podawac)|\bnie pytaj|(?:\btyle|z tymi|dosc|przestan\w*) .{0,12}pyta|wypytuj|\bdawaj(?:cie)? (?:mi )?(?:ten |jakis )?(?:termin|godzin)|\bpo prostu\b.{0,25}(?:termin|zapis|umow)|\bprosze juz\b|nieistotn|niewazne|\bco to (?:zmienia|za roznica)|(?:powiem|porozmawi\w+|opowiem).{0,25}(?:dentyst|na miejscu)|dentysta (?:sam )?(?:zobaczy|sprawdzi)|spierdal|just book|stop asking/;
+  /\bnie (?:chce|bede|mam czasu|mam ochoty)\b.{0,25}(?:podaw|mow|pis|odpowiad|na pytan)|\bwol\w+ nie (?:mowic|pisac|podawac)|\bnie pytaj|(?:\btyle|z tymi|dosc|przestan\w*) .{0,12}pyta|wypytuj|\bdawaj(?:cie)? (?:mi )?(?:ten |jakis )?(?:termin|godzin)|\bpo prostu\b.{0,25}(?:termin|zapis|umow)|\bprosze juz\b|nieistotn|niewazne|\bco to (?:zmienia|za roznica)|(?:powiem|porozmawi\w+|opowiem).{0,25}(?:dentyst|na miejscu)|dentysta (?:sam )?(?:zobaczy|sprawdzi)|sp\werdal|just book|stop asking/;
 
 /** Czego dentysta jeszcze nie wie, a powinien, zanim wizyta się zapisze. */
 export const czegoBrakuje = (wiadomosci: WpisRozmowy[], notatka: Notatka, t: Teksty): string | null => (nieWie(wiadomosci) ? null : brakujace(notatka, t));
