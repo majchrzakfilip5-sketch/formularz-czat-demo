@@ -162,9 +162,9 @@ export function PanelKliniki() {
         </ol>
       </div>
 
-      <div className="grid min-w-0 content-start gap-10">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-10">
         {(czekaja.length > 0 || odpowiedziane) && (
-          <div aria-live="polite" className="grid gap-4">
+          <div aria-live="polite" className="grid grid-cols-[minmax(0,1fr)] gap-4">
             {czekaja.map((p) => (
               <ProsbaDoDentysty key={p.id} prosba={p} />
             ))}

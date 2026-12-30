@@ -649,7 +649,6 @@
     flex-direction: column;
     gap: 0.75rem;
     overflow-y: auto;
-    overscroll-behavior: contain;
     padding: 1.4rem var(--brzeg-czatu) 1.25rem;
     scrollbar-color: var(--color-kreska) transparent;
     scrollbar-width: thin;
