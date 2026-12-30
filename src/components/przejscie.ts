@@ -2,7 +2,7 @@ import { pobierz } from "@/lib/magazyn";
 
 /**
  * Zamiana formularza w rozmowę. Pole i przycisk przestawia CSS, bo to cały czas te same elementy.
- * Tutaj leci tylko to, co zmienia miejsce w dokumencie: wpisany tekst staje się wiadomością, a imię i numer nagłówkiem.
+ * Tutaj leci tylko to, co zmienia miejsce w dokumencie: wpisany tekst staje się pierwszą wiadomością.
  */
 const CZAS = 760;
 const EASING = "cubic-bezier(0.3, 0, 0.15, 1)";
@@ -13,43 +13,35 @@ export const czekaj = (ms: number) => new Promise<void>((r) => setTimeout(r, bez
 /** Zmiana sprzed chwili. Po odświeżeniu strony rozmowa po prostu jest, bez odgrywania jej od nowa. */
 export const swieza = () => Date.now() - pobierz().zmieniono < 1000;
 
-type Poczatek = { x: number; y: number; w: number; px: number; tlo: string; kolor: string };
-export type Poczatki = Record<"tekst" | "imie" | "numer", Poczatek>;
+export type Poczatek = { x: number; y: number; w: number; px: number; tlo: string; kolor: string };
 
 /** Miejsce, w którym w polu zaczyna się wpisany tekst. */
-export function poczatekTekstu(pole: HTMLInputElement | HTMLTextAreaElement): Poczatek {
+export function poczatekTekstu(pole: HTMLTextAreaElement): Poczatek {
   const r = pole.getBoundingClientRect(), s = getComputedStyle(pole);
   const [px, lewy, gorny] = [s.fontSize, s.paddingLeft, s.paddingTop].map(parseFloat);
-  // W zwykłym polu przeglądarka ustawia wiersz na środku, w dużym na górze.
-  const wSrodku = pole.tagName === "INPUT" ? (r.height - gorny - px * 1.5) / 2 : 0;
-  return { x: r.left + lewy, y: r.top + gorny + wSrodku, w: r.width - 2 * lewy, px, tlo: s.backgroundColor, kolor: s.color };
+  return { x: r.left + lewy, y: r.top + gorny, w: r.width - 2 * lewy, px, tlo: s.backgroundColor, kolor: s.color };
 }
 
-function przelec(el: HTMLElement, skad: Poczatek, od: Keyframe = {}) {
+function przelec(el: HTMLElement, skad: Poczatek) {
   const r = el.getBoundingClientRect(), s = getComputedStyle(el);
   const [px, lewy, gorny] = [s.fontSize, s.paddingLeft, s.paddingTop].map(parseFloat);
   const skala = skad.px / px;
   el.animate(
     [
-      { transform: `translate(${skad.x - r.left - lewy * skala}px, ${skad.y - r.top - gorny * skala}px) scale(${skala})`, transformOrigin: "0 0", ...od },
+      { transform: `translate(${skad.x - r.left - lewy * skala}px, ${skad.y - r.top - gorny * skala}px) scale(${skala})`, transformOrigin: "0 0", backgroundColor: skad.tlo, color: skad.kolor },
       { transform: "none", transformOrigin: "0 0" },
     ],
     { duration: CZAS, easing: EASING, fill: "backwards" },
   );
 }
 
-export function zamienWRozmowe(czat: HTMLElement, skad: Poczatki) {
+export function zamienWRozmowe(czat: HTMLElement, skad: Poczatek) {
   const dymek = czat.querySelector<HTMLElement>("[data-pierwszy]");
-  if (dymek) {
-    // Ta sama szerokość w literach, dzięki czemu wiersze łamią się w dymku tam, gdzie w formularzu.
-    const s = getComputedStyle(dymek);
-    dymek.style.maxWidth = `min(100%, ${Math.ceil((skad.tekst.w * parseFloat(s.fontSize)) / skad.tekst.px + 2 * parseFloat(s.paddingLeft))}px)`;
-    if (!bezRuchu()) przelec(dymek, skad.tekst, { backgroundColor: skad.tekst.tlo, color: skad.tekst.kolor });
-  }
-  if (bezRuchu()) return;
-  const [imie, numer] = ["imie", "numer"].map((n) => czat.querySelector<HTMLElement>(`[data-leci="${n}"]`));
-  if (imie) przelec(imie, skad.imie);
-  if (numer) przelec(numer, skad.numer);
+  if (!dymek) return;
+  // Ta sama szerokość w literach, dzięki czemu wiersze łamią się w dymku tam, gdzie w formularzu.
+  const s = getComputedStyle(dymek);
+  dymek.style.maxWidth = `min(100%, ${Math.ceil((skad.w * parseFloat(s.fontSize)) / skad.px + 2 * parseFloat(s.paddingLeft))}px)`;
+  if (!bezRuchu()) przelec(dymek, skad);
 }
 
 /** Po tym kalendarz poznaje, skąd leci wizyta po zapisaniu. */

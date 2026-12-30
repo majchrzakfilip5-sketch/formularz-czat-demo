@@ -102,7 +102,9 @@ export const szkicProsbySchema = z.object({
   granica: granicaSchema.nullable(),
   rodzaj: rodzajSchema.nullable(),
   minuty: z.number().int(),
-  /** Godziny poza grafikiem, które dentysta może przyjąć jednym kliknięciem. */
+  /** Pacjent ma już tę godzinę, ale pyta o wcześniejszą. */
+  wczesniejNiz: terminSchema.nullable().default(null),
+  /** Godziny poza grafikiem albo między pacjentami, które dentysta może przyjąć jednym kliknięciem. */
   propozycje: z.array(terminSchema),
 });
 export type SzkicProsby = z.infer<typeof szkicProsbySchema>;

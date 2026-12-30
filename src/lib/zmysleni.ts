@@ -1,4 +1,4 @@
-/** Zmyśleni pacjenci pod „Wypełnij za mnie”. Każdy przychodzi z czymś innym, żeby było widać różne rozmowy. */
+/** Zmyśleni pacjenci do przycisków „Tylko w demo”. Każdy przychodzi z czymś innym, żeby było widać różne rozmowy. */
 export type Zmyslony = { imie: string; telefon: string; zdanie: string };
 
 export const ZMYSLENI: Zmyslony[] = [
@@ -15,6 +15,9 @@ export const ZMYSLENI: Zmyslony[] = [
 ];
 
 export const zmyslonyEmail = (imie: string) => `${imie.normalize("NFD").replace(/\p{M}/gu, "").replace(/ł/g, "l").toLowerCase()}@example.com`;
+
+/** Rozmowa zaczęta zdaniem Iwony kończy się danymi Iwony, a własna kimkolwiek. */
+export const tenPacjent = (pierwszaWiadomosc = "") => ZMYSLENI.find((p) => p.zdanie === pierwszaWiadomosc) ?? losowyPacjent();
 
 let talia: Zmyslony[] = [];
 let ostatni: Zmyslony | null = null;

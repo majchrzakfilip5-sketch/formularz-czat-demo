@@ -290,6 +290,8 @@ vec3 ggx(vec3 n, float a) {
   return normalize(tx * st * cos(f) + ty * st * sin(f) + n * ct);
 }
 
+// odcień światła otoczenia w szkle, taki sam jak tam, gdzie widać przez nie tło
+const vec3 WYPELNIENIE = vec3(2.25, 2.22, 2.18);
 vec3 L[SWIATEL + 1];      // ostatni: światło otoczenia
 vec4 pierwsza = vec4(0.0);
 
@@ -364,7 +366,7 @@ void sciezka(vec3 ro, vec3 rd) {
   // Guzki załamują obraz nerwu na sam czubek korony i wygląda to jak czerwone plamy. Pokazujemy go tylko tam, gdzie jest.
   float doNerwu = obokNerwu(ro, rd);
   bool widacNerw = doNerwu < mix(0.07, 0.12, los());
-  // Ile światła otoczenia dostają zgubione promienie. Tylko w korzeniach i poza konturem: w koronie ciemne załamania robią szkło szkłem.
+  // Jaka część promieni zgubionych w szkle dostaje równe, jasne tło. Bez tego w środku robiły się brudne smugi i ciemne plamy.
   float wypelnij = 0.0;
 #endif
   for (int odb = min(uProbka, 0); odb < 9; odb++) {
@@ -375,7 +377,7 @@ void sciezka(vec3 ro, vec3 rd) {
       // wnętrze szkła: nerw, mleczna zębina albo wyjście na zewnątrz
       float tn = 0.0; bool nerw = widacNerw && marszN(ro, rd, 4.0, tn);
       float t = 0.0; bool wyszlo = false, rozpr = false;
-      float s = -log(max(los(), 1e-6)) / 0.32;
+      float s = -log(max(los(), 1e-6)) / 0.10;
       for (int j = min(uProbka, 0); j < 90; j++) {
         float dd = -zabS(ro + rd * t);
         if (dd < 0.0004 && t > 0.003) { wyszlo = true; break; }
@@ -383,13 +385,13 @@ void sciezka(vec3 ro, vec3 rd) {
         if (nerw && t >= tn) { t = tn; break; }
         if (t >= s) {
           if (-zabS(ro + rd * s) > 0.13) { t = s; rozpr = true; break; }
-          s += -log(max(los(), 1e-6)) / 0.32;
+          s += -log(max(los(), 1e-6)) / 0.10;
         }
       }
       ro += rd * t;
-      waga *= exp(-t * vec3(0.20, 0.10, 0.12));
+      waga *= exp(-t * vec3(0.050, 0.030, 0.022));
       if (rozpr) {
-        waga *= vec3(0.985, 0.95, 0.87);
+        waga *= vec3(0.97, 0.98, 0.99);
         bezposrednie(ro, vec3(0), waga, true);
         rd = kulaLos(); lustro = false; continue;
       }
@@ -406,12 +408,12 @@ void sciezka(vec3 ro, vec3 rd) {
         bezposrednie(ro, n, waga, false);
         rd = polkula(n); lustro = false; continue;
       }
-      if (!wyszlo) { L[SWIATEL] += waga * uTlo * wypelnij; return; }
+      if (!wyszlo) { L[SWIATEL] += waga * uTlo * WYPELNIENIE * wypelnij; return; }
       vec3 n = normalnaZ(ro, 0.0012);
       vec3 r = refract(rd, -n, 1.17);
       float c = clamp(dot(rd, n), 0.0, 1.0);
       // Promień uwięziony w szkle nie gaśnie do czerni, tylko oddaje światło otoczenia.
-      if (odb > 4 && los() < wypelnij) { L[SWIATEL] += waga * uTlo * 1.3; return; }
+      if (odb > 1 && los() < wypelnij) { L[SWIATEL] += waga * uTlo * WYPELNIENIE; return; }
       if (r == vec3(0.0) || los() < fresnel(c, 0.04)) { rd = reflect(rd, -n); ro -= n * 0.003; }
       else { rd = r; ro += n * 0.003; wSrodku = false; }
       lustro = true;
@@ -425,6 +427,10 @@ void sciezka(vec3 ro, vec3 rd) {
 #ifdef LUSTERKO
     float tl; bool l = marszL(ro, rd, tmax, tl);
     if (l) tmax = tl;
+#endif
+#ifdef SZKLO
+    // Po przejściu przez szkło lampy dawały w rozwidleniu korzeni białe strzępy. Zostają tylko odbicia na wierzchu.
+    if (odb > 1 && los() < wypelnij) { L[SWIATEL] += waga * uTlo * WYPELNIENIE; return; }
 #endif
     if (lustro) {
       int i = trafSwiatlo(ro, rd, tmax, e);
@@ -453,7 +459,7 @@ void sciezka(vec3 ro, vec3 rd) {
 #endif
 #ifdef SZKLO
     // Szkło załamuje obraz tego, co jest poza kadrem. Ciemny dół pokoju robił w nim czarne dziury.
-    if (!z && !k && los() < wypelnij) { L[SWIATEL] += waga * uTlo; return; }
+    if (!z && !k && los() < wypelnij) { L[SWIATEL] += waga * uTlo * WYPELNIENIE; return; }
 #endif
     if (!z && !k) { L[SWIATEL] += waga * uPokoj * mix(0.35, 1.0, smoothstep(-0.2, 0.9, rd.y)); return; }
 
@@ -465,13 +471,19 @@ void sciezka(vec3 ro, vec3 rd) {
       float c = clamp(dot(n, -rd), 0.0, 1.0), F = fresnel(c, 0.045);
 #ifdef SZKLO
       // Jak filtr polaryzacyjny w aparacie: lampa odbita w szkle nie kładzie się bladą plamą na nerwie.
+      vec3 kontur = vec3(1.0);
       if (odb == 0) {
         float dol = smoothstep(0.06, -0.05, doObiektu(p).y);
-        F *= mix(1.0, smoothstep(0.10, 0.24, doNerwu), dol);
-        wypelnij = 0.85 * dol * smoothstep(0.22, 0.60, c);
+        // Prawy brzeg korzenia zostaje bez filtra, żeby miał jasną krawędź.
+        float brzeg = smoothstep(0.45, 0.80, n.x);
+        F *= mix(1.0, smoothstep(0.10, 0.24, doNerwu), dol * (1.0 - brzeg));
+        wypelnij = mix(0.86, 0.97, smoothstep(0.30, -0.10, doObiektu(p).y));
+        // Środek jest jasny, a ku brzegom szkło chłodnie i ciemnieje. Bez tego ząb rozpływał się w tle.
+        kontur = mix(vec3(0.10, 0.15, 0.19), vec3(0.62, 0.68, 0.73), smoothstep(0.0, 0.42, c));
+        kontur = mix(kontur, vec3(1.0), smoothstep(0.30, 0.95, c));
       }
       if (los() < max(F, 0.15)) { waga *= F / max(F, 0.15); rd = reflect(rd, n); ro = p + n * 0.002; lustro = true; continue; }
-      waga *= (1.0 - F) / (1.0 - max(F, 0.15));
+      waga *= kontur * (1.0 - F) / (1.0 - max(F, 0.15));
       rd = refract(rd, n, 1.0 / 1.17); ro = p - n * 0.003; wSrodku = true; lustro = true;
       continue;
 #else
@@ -499,7 +511,7 @@ void sciezka(vec3 ro, vec3 rd) {
     if (odb == 0) pierwsza = vec4(nk, 2.0);
 #ifdef SZKLO
     // Przez szkło widać też fragmenty tła, do których nie sięga żadna lampa. Bez tego byłyby w zębie czarne plamy.
-    else if (los() < wypelnij) { L[SWIATEL] += waga * uTlo * 1.3; return; }
+    else if (los() < wypelnij) { L[SWIATEL] += waga * uTlo * WYPELNIENIE; return; }
 #endif
     waga *= uTlo;
     ro = p + nk * 0.002;

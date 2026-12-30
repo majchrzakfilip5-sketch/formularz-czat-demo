@@ -122,7 +122,7 @@ function dzienPracy(dzien: string): Blok[] {
   return bloki;
 }
 
-const nachodza = (a: Przedzial, b: Przedzial) => a.dzien === b.dzien && a.start < b.koniec && b.start < a.koniec;
+export const nachodza = (a: Przedzial, b: Przedzial) => a.dzien === b.dzien && a.start < b.koniec && b.start < a.koniec;
 
 const wedlugCzasu = (a: Termin, b: Termin) => a.dzien.localeCompare(b.dzien) || a.start - b.start;
 
@@ -175,6 +175,12 @@ export const wolneTerminy = (dni: string[], zajete: Przedzial[], teraz: Termin, 
     .flatMap((dzien) => wolneWDniu(dzien, zajete.filter((z) => z.dzien === dzien), minuty))
     .filter((w) => w.dzien > teraz.dzien || w.start >= teraz.start + CZAS_WIZYTY);
 
+/** Czy klinika jest wtedy otwarta. */
+export function wGodzinach(t: Termin): boolean {
+  const g = godzinyOtwarcia(t.dzien);
+  return g !== null && t.start >= g[0] && t.start < g[1];
+}
+
 /** Czy wizyta tej długości zmieści się od wybranej godziny. */
 export function miesciSie(t: Termin, minuty: number, zajete: Przedzial[]): boolean {
   const g = godzinyOtwarcia(t.dzien);
@@ -199,6 +205,27 @@ export function pozaGrafikiem(teraz: Termin, przed: string | null, minuty: numbe
   const lista = [poZamknieciu, ostatecznie].map((l) => l.filter(realne)).find((l) => l.length) ?? [];
   // Najszybciej, jak się da, i najbliżej ważnego dnia.
   return lista.length > 2 ? [lista[0], lista[lista.length - 1]] : lista;
+}
+
+const NAJWIECEJ_GODZIN = 10;
+/**
+ * Godziny przed `przed`, z których wybiera dentysta, gdy wolnych już nie ma: między umówionymi pacjentami albo po zamknięciu,
+ * zawsze w najbliższym możliwym dniu. Pacjentowi żadnej z nich nie wolno obiecać.
+ */
+export function wcisniecie(teraz: Termin, przed: Termin, minuty: number, w: Warunki, pacjenta: Przedzial[]): Termin[] {
+  for (let dzien = teraz.dzien; dzien <= przed.dzien; dzien = dodajDni(dzien, 1)) {
+    const g = godzinyOtwarcia(dzien);
+    if (!g) continue;
+    const godziny: Termin[] = [];
+    for (let start = g[0]; start <= g[1]; start += 30) {
+      const t = { dzien, start };
+      const cala = start + minuty <= g[1] || start === g[1];
+      const zdazy = minutyMiedzy(teraz, t) >= CZAS_WIZYTY && minutyMiedzy(t, przed) >= 30;
+      if (cala && zdazy && spelnia({ ...w, doGodziny: null }, t, minuty) && !pacjenta.some((p) => nachodza(p, { ...t, koniec: start + minuty }))) godziny.push(t);
+    }
+    if (godziny.length) return godziny.length > NAJWIECEJ_GODZIN ? godziny.filter((t) => t.start % 60 === 0) : godziny;
+  }
+  return [];
 }
 
 // ---------- dopasowanie do słów pacjenta ----------

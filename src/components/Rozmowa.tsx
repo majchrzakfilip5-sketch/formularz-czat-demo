@@ -12,8 +12,8 @@ import {
 import { LIMIT_WIADOMOSCI, LIMIT_ZNAKOW, type Wizyta, type WpisRozmowy } from "@/lib/schemat";
 import { zWielkiej } from "@/lib/teksty";
 import { USLUGI } from "@/lib/uslugi";
-import { losowyPacjent, zmyslonyEmail } from "@/lib/zmysleni";
-import { bezRuchu, czekaj, ID_POTWIERDZENIA, poczatekTekstu, swieza, zamienWRozmowe, type Poczatki } from "./przejscie";
+import { losowyPacjent, tenPacjent, zmyslonyEmail } from "@/lib/zmysleni";
+import { bezRuchu, czekaj, ID_POTWIERDZENIA, poczatekTekstu, swieza, zamienWRozmowe, type Poczatek } from "./przejscie";
 
 /** Puste pole samo pokazuje, co można w nim napisać. */
 const PODPOWIEDZI = ["boli mnie ząb na dole, gdy piję coś zimnego", "odkleiła mi się korona, a w sobotę mam ślub", "córka ma 5 lat i boi się dentysty", "chcę przegląd, najlepiej po pracy"];
@@ -36,13 +36,11 @@ export function Rozmowa() {
   const [tekst, setTekst] = useState("");
   const [puste, setPuste] = useState(false);
   const pisanie = useRef(0);
-  const skad = useRef<Poczatki | null>(null);
+  const skad = useRef<Poczatek | null>(null);
 
   const calosc = useRef<HTMLDivElement>(null);
   const lista = useRef<HTMLDivElement>(null);
   const pole = useRef<HTMLTextAreaElement>(null);
-  const imie = useRef<HTMLInputElement>(null);
-  const telefon = useRef<HTMLInputElement>(null);
 
   // Formularz właśnie stał się rozmową: tekst odrywa się od pola jako pierwsza wiadomość.
   useLayoutEffect(() => {
@@ -117,27 +115,19 @@ export function Rozmowa() {
       return p.focus();
     }
     pisanie.current++;
-    if (!rozmowa && imie.current && telefon.current) skad.current = { tekst: poczatekTekstu(p), imie: poczatekTekstu(imie.current), numer: poczatekTekstu(telefon.current) };
+    if (!rozmowa) skad.current = poczatekTekstu(p);
     if (wyslij(tekst)) setTekst("");
   }
 
-  /** Wpisuje zmyślone dane na oczach oglądającego, ale ich nie wysyła. */
+  /** Pisze zmyśloną wiadomość na oczach oglądającego, ale jej nie wysyła. */
   async function wypelnij() {
     const moje = ++pisanie.current;
-    const p = losowyPacjent();
+    const { zdanie } = losowyPacjent();
     setPuste(false);
-    setTekst("");
-    wpiszPole("imie", "");
-    wpiszPole("telefon", "");
-    const kroki: [string, (t: string) => void, number][] = [
-      [p.imie, (t) => wpiszPole("imie", t), 45], [p.telefon, (t) => wpiszPole("telefon", t), 26], [p.zdanie, setTekst, 17],
-    ];
-    for (const [calosc, wpisz, co] of kroki) {
-      for (let i = bezRuchu() ? calosc.length : 1; i <= calosc.length; i++) {
-        wpisz(calosc.slice(0, i));
-        await czekaj(co);
-        if (moje !== pisanie.current) return;
-      }
+    for (let i = bezRuchu() ? zdanie.length : 1; i <= zdanie.length; i++) {
+      setTekst(zdanie.slice(0, i));
+      await czekaj(17);
+      if (moje !== pisanie.current) return;
     }
     if (mysz()) pole.current?.focus({ preventScroll: true });
   }
@@ -163,8 +153,8 @@ export function Rozmowa() {
     >
       <header className="czat-naglowek">
         <p>
-          <b data-leci={pola.imie.trim() ? "imie" : undefined}>{pola.imie.trim() || "Rozmowa"}</b>
-          {pola.telefon.trim() && <span data-leci="numer">{pola.telefon.trim()}</span>}
+          <b>{pola.imie.trim() || "Rozmowa"}</b>
+          {pola.telefon.trim() && <span>{pola.telefon.trim()}</span>}
         </p>
         <button type="button" className="odnosnik" onClick={zacznijNowa}>
           Nowa rozmowa
@@ -275,16 +265,9 @@ export function Rozmowa() {
         <p role="alert" className="czat-blad">
           {puste && "Proszę napisać, co się dzieje."}
         </p>
-        <div className="czat-kontakt">
-          <PoleDanych ref={imie} nazwa="Imię" pole="imie" maxLength={40} wpisano={() => pisanie.current++} />
-          <PoleDanych ref={telefon} nazwa="Telefon" pole="telefon" type="tel" inputMode="tel" maxLength={20} wpisano={() => pisanie.current++} />
-        </div>
-        <p className="czat-demo">
-          To demo, proszę nie wpisywać prawdziwych danych.{" "}
-          <button type="button" className="odnosnik" onClick={wypelnij}>
-            Wypełnij za mnie
-          </button>
-        </p>
+        <TylkoWDemo wstaw={wypelnij} co="Wstaw przykładową wiadomość">
+          Dane powinny być zmyślone.
+        </TylkoWDemo>
         <button type="submit" aria-label="Wyślij" disabled={czeka || (rozmowa && limit)} className="czat-wyslij">
           <span>Wyślij</span>
           <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2">
@@ -351,13 +334,19 @@ function KartaPol({ blad, guzik, zajete, zapisz, children, pod }: KartaPolProps)
   );
 }
 
-const Zmyslone = ({ wypelnij }: { wypelnij: () => void }) => (
-  <p className="mt-3 text-sm text-cichy">
-    To demo, dane mogą być zmyślone.{" "}
-    <button type="button" className="odnosnik text-tekst" onClick={wypelnij}>
-      Wypełnij za mnie
-    </button>
-  </p>
+/** Skrót dla oglądającego demo. Stoi w przerywanej ramce pod formularzem, żeby nikt nie wziął go za część strony kliniki. */
+const TylkoWDemo = ({ wstaw, co, children }: { wstaw?: () => void; co?: string; children?: ReactNode }) => (
+  <div className="czat-demo">
+    <p>
+      <b>Tylko w demo</b>
+      {children}
+    </p>
+    {wstaw && (
+      <button type="button" className="odnosnik" onClick={wstaw}>
+        {co}
+      </button>
+    )}
+  </div>
 );
 
 type PoleProps = { nazwa: string; zle?: boolean; ref?: Ref<HTMLInputElement>; value: string; wpisano: (wartosc: string) => void } & Pick<React.ComponentProps<"input">, "type" | "inputMode" | "maxLength">;
@@ -384,7 +373,7 @@ function PoleDanych({ pole, wpisano, ...reszta }: Omit<PoleProps, "value" | "wpi
   );
 }
 
-/** Kto podał imię i telefon w formularzu, ten tylko potwierdza. Reszta wpisuje je tutaj. */
+/** Imię i telefon dopiero tutaj, gdy godzina jest wybrana. Kto podał je już na czacie, ten tylko potwierdza. */
 function KartaKontaktu() {
   const { pola, termin, czeka } = useRozmowa();
   const [wpisuje, setWpisuje] = useState(() => !maDane(pobierz()));
@@ -402,6 +391,19 @@ function KartaKontaktu() {
         setBlad(zle);
         if (zle) (zle === "imie" ? imie : telefon).current?.focus();
       }}
+      pod={
+        wpisuje && (
+          <TylkoWDemo
+            co="Wstaw przykładowe dane"
+            wstaw={() => {
+              const p = tenPacjent(pobierz().wiadomosci[0]?.content);
+              wpiszPole("imie", p.imie);
+              wpiszPole("telefon", p.telefon);
+              popraw();
+            }}
+          />
+        )
+      }
     >
       <h3 className="czat-karta-tytul">{termin && zWielkiej(opisTerminu(termin))}</h3>
       {wpisuje ? (
@@ -410,14 +412,6 @@ function KartaKontaktu() {
             <PoleDanych ref={imie} nazwa="Imię" pole="imie" maxLength={40} zle={blad === "imie"} wpisano={popraw} />
             <PoleDanych ref={telefon} nazwa="Telefon" pole="telefon" type="tel" inputMode="tel" maxLength={20} zle={blad === "telefon"} wpisano={popraw} />
           </div>
-          <Zmyslone
-            wypelnij={() => {
-              const p = losowyPacjent();
-              wpiszPole("imie", p.imie);
-              wpiszPole("telefon", p.telefon);
-              popraw();
-            }}
-          />
         </>
       ) : (
         <p className="mt-1 break-words text-cichy">
@@ -444,14 +438,17 @@ function KartaEmail() {
         setZly(true);
         email.current?.focus();
       }}
+      pod={
+        <TylkoWDemo
+          co="Wstaw przykładowy adres"
+          wstaw={() => {
+            wpiszPole("email", zmyslonyEmail(/^\p{L}+$/u.test(imie) ? imie : losowyPacjent().imie));
+            setZly(false);
+          }}
+        />
+      }
     >
       <PoleDanych ref={email} nazwa="E-mail" pole="email" type="email" inputMode="email" maxLength={80} zle={zly} wpisano={() => setZly(false)} />
-      <Zmyslone
-        wypelnij={() => {
-          wpiszPole("email", zmyslonyEmail(/^\p{L}+$/u.test(imie) ? imie : losowyPacjent().imie));
-          setZly(false);
-        }}
-      />
     </KartaPol>
   );
 }
@@ -471,9 +468,14 @@ function KartaNumeru() {
         pole.current?.focus();
       }}
       pod={
-        <button type="button" className="czat-wybor mt-2.5 w-full" onClick={nieMamWizyty}>
-          Nie mam jeszcze wizyty
-        </button>
+        <>
+          <button type="button" className="czat-wybor mt-2.5 w-full" onClick={nieMamWizyty}>
+            Nie mam jeszcze wizyty
+          </button>
+          <TylkoWDemo>
+            Numer można podejrzeć <Link href="/panel" className="odnosnik text-tekst">w&nbsp;panelu kliniki</Link>.
+          </TylkoWDemo>
+        </>
       }
     >
       <Pole
@@ -489,9 +491,6 @@ function KartaNumeru() {
           setBlad(null);
         }}
       />
-      <p className="mt-3 text-sm text-cichy">
-        W demo numer można podejrzeć <Link href="/panel" className="odnosnik text-tekst">w&nbsp;panelu kliniki</Link>.
-      </p>
     </KartaPol>
   );
 }

@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { z } from "zod";
-import { BEZ_WARUNKOW, najblizszaWolna, opisTerminu, tenSam, terazWWarszawie, type Termin } from "./kalendarz.ts";
+import { BEZ_WARUNKOW, najblizszaWolna, opisTerminu, tenSam, terazWWarszawie, wGodzinach, type Termin } from "./kalendarz.ts";
 import { odczytajDane, toAdres, toTelefon } from "./kontakt.ts";
 import { otwarte } from "./prosby.ts";
 import { coDopytac, czegoBrakuje, dosycPytan, oKtoryZab, pytanieOSprawe } from "./pytania.ts";
@@ -43,7 +43,7 @@ const stanSchema = z.object({
   prosby: z.array(prosbaSchema),
   /** Kalendarz pojawia się z pierwszą odpowiedzią i zostaje do końca rozmowy. Przy alarmie i pytaniu do dentysty nie wjeżdża. */
   kalendarz: z.boolean().default(false),
-  /** Imię, telefon i e-mail wpisane w pola formularza albo rozmowy. Wizytę zapisuje dopiero przycisk. */
+  /** Imię, telefon i e-mail wpisane w pola w rozmowie albo na czacie. Wizytę zapisuje dopiero przycisk. */
   pola: z.object({ imie: z.string(), telefon: z.string(), email: z.string() }),
   /** Wszystkie zapisane wizyty. W nowej rozmowie pacjent widzi po nich tylko zajętą godzinę, a dentysta ma całość w panelu. */
   wizyty: z.array(wizytaSchema),
@@ -555,7 +555,9 @@ export function odpowiedzJakoDentysta(id: string, o: OdpowiedzDentysty) {
   const zgoda = typeof o === "object" && "termin" in o && prosba.propozycje.some((p) => tenSam(p, o.termin)) ? o.termin : null;
   const tekst =
     typeof o === "object" && "tekst" in o ? o.tekst.trim().slice(0, LIMIT_ZNAKOW)
+    : zgoda && wGodzinach(zgoda) ? t().przyjmieMiedzy
     : zgoda ? t().przyjmie(prosba.granica?.dzien ?? null)
+    : prosba.wczesniejNiz ? t().odmawiaWczesniej
     : t().odmawia(prosba.granica?.dzien ?? null);
   if (!tekst) return;
   const wynik = zgoda ? "przyjeta" : typeof o === "object" ? "odpowiedz" : "odmowa";

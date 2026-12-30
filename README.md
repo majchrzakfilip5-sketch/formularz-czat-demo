@@ -16,9 +16,9 @@ Zbudowane w Next.js 16, React 19, TypeScript i Tailwind 4. Ząb rysuje własny s
 
 Zwykły formularz daje dentyście „Jan Kowalski, 16:00”. Tutaj pacjent pisze po swojemu, na przykład „odkleiła mi się korona z górnej czwórki, a mąż odbiera dzieci tylko we wtorki i czwartki”, a dentysta przed wizytą wie, który to ząb, co się stało, czy boli i co było z nim robione. Godzina jest wynikiem rozmowy, nie jej celem.
 
-1. Pacjent wypełnia zwykły formularz: co się dzieje, imię i telefon. Po „Wyślij” ten sam formularz zamienia się w rozmowę: tekst staje się pierwszą wiadomością, a pole zjeżdża na dół jako pole czatu.
+1. Formularz ma na początku tylko jedno pytanie: „Co się dzieje?”. Po „Wyślij” zamienia się w rozmowę: tekst staje się pierwszą wiadomością, a pole zjeżdża na dół jako pole czatu.
 2. Z pierwszą odpowiedzią obok pojawia się kalendarz. AI dopytuje o to, czego brakuje, i proponuje jedną lub dwie godziny. Można wziąć którąś z nich, napisać inną albo od razu kliknąć ją w kalendarzu, w którym niepasujące godziny są przygaszone.
-3. Kliknięcie godziny nie omija pytań. Gdy nie wiadomo jeszcze, który to ząb, godzina czeka, a przycisk zapisu pojawia się po odpowiedzi. Sama „czwórka” nie wystarcza, bo są cztery. Potem pacjent tylko potwierdza przyciskiem „Umów wizytę”. Kto nie podał wcześniej imienia i telefonu, wpisuje je w tym miejscu.
+3. Kliknięcie godziny nie omija pytań. Gdy nie wiadomo jeszcze, który to ząb, godzina czeka, a przycisk zapisu pojawia się po odpowiedzi. Sama „czwórka” nie wystarcza, bo są cztery. O imię i telefon strona pyta dopiero na końcu, przy wybranej godzinie, obok przycisku „Umów wizytę”.
 4. Wizyta wskakuje w wybraną godzinę, a dentysta ma w panelu gotową notatkę z rozmowy, z danymi i z całą rozmową pod spodem. Rozmowa się wtedy zamyka: pole do pisania znika, a kalendarza nie da się już przypadkiem kliknąć.
 5. Gdy żadna godzina nie pasuje albo pada pytanie medyczne, pytanie za zgodą pacjenta trafia do dentysty i odpowiada na nie człowiek.
 
@@ -46,7 +46,7 @@ AI prowadzi rozmowę, a kod pilnuje faktów:
 
 Wizyty z wcześniejszych rozmów pacjent widzi w kalendarzu jako zwykłe zajęte godziny. Imię i notatkę widzi tylko panel kliniki.
 
-Imię, telefon i e-mail zostają w przeglądarce (`localStorage`, do doby). Z formularza w ogóle nie trafiają na serwer, a wpisane na czacie przechodzą do pól i do OpenAI wiadomość idzie bez nich. OpenAI dostaje resztę rozmowy i kalendarz. E-maile w demo nie są wysyłane, strona pokazuje tylko ich treść.
+Imię, telefon i e-mail zostają w przeglądarce (`localStorage`, do doby). Wpisane w pola w ogóle nie trafiają na serwer, a wpisane na czacie przechodzą do pól i do OpenAI wiadomość idzie bez nich. OpenAI dostaje resztę rozmowy i kalendarz. E-maile w demo nie są wysyłane, strona pokazuje tylko ich treść.
 
 ## Koszt AI
 

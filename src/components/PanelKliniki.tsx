@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { dzienMiesiaca, godzina, nazwaDnia, opisTerminu, OSTATNI_WIDOK, type Blok, type Przedzial } from "@/lib/kalendarz";
+import { dzienMiesiaca, godzina, nachodza, nazwaDnia, opisTerminu, OSTATNI_WIDOK, type Blok, type Przedzial } from "@/lib/kalendarz";
 import { obejrzane, useRozmowa } from "@/lib/magazyn";
 import { nazwaWaznej, notatkaSlowami, polaNotatki } from "@/lib/opis";
 import { czekajace } from "@/lib/prosby";
@@ -33,9 +33,10 @@ export function PanelKliniki() {
   const czekaja = czekajace(prosby);
   const odpowiedziane = czekaja.length === 0 && prosby.some((p) => p.stan !== "szkic");
   // Godziny poza grafikiem, o które prosi pacjent. Dentysta widzi, gdzie by wypadły, zanim się zgodzi.
-  const doDecyzji = czekaja.flatMap((p) => p.propozycje.map((g): Przedzial => ({ ...g, koniec: g.start + p.minuty })));
+  // Przy pytaniu o wcześniejszą godzinę wybiera ją sam, więc w kalendarzu nic by nie podpowiadało.
+  const doDecyzji = czekaja.filter((p) => !p.wczesniejNiz).flatMap((p) => p.propozycje.map((g): Przedzial => ({ ...g, koniec: g.start + p.minuty })));
 
-  const cel = doDecyzji[0] ?? wlasne[0]?.termin;
+  const cel = doDecyzji[0] ?? czekaja[0]?.propozycje[0] ?? wlasne[0]?.termin;
   const nr = reczny ?? (t && cel ? numerWidoku(t, cel.dzien) : 0);
   const nowe = wlasne.map(jakoBlok);
   const widok = widokTygodnia(t, nr, [...nowe, ...doDecyzji]);
@@ -51,6 +52,9 @@ export function PanelKliniki() {
     const bezRuchu = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     el.scrollIntoView({ behavior: bezRuchu ? "auto" : "smooth", block: "start" });
   }
+
+  // Wizyta między pacjentami stoi obok tej, na którą zachodzi, żeby było widać obie.
+  const obok = (p: Przedzial) => ({ ...miejsce(widok, p, p.koniec), ...(t?.zajete.some((z) => nachodza(z, p)) ? { marginLeft: "50%" } : {}) });
 
   // Przykładowe wizyty tylko zajmują czas. Kliknąć można te, które ktoś naprawdę umówił na stronie.
   const zRozmowy = (b: Blok) => wlasne.some((w) => w.id === b.id);
@@ -84,7 +88,7 @@ export function PanelKliniki() {
                     type="button"
                     aria-pressed={b.id === wybrana?.id}
                     onClick={() => pokaz(b.id)}
-                    style={miejsce(widok, b, b.koniec)}
+                    style={obok(b)}
                     className={`z-10 min-w-0 animate-wejscie overflow-hidden rounded-[3px] bg-wolne px-2 py-1 text-left text-xs leading-tight text-na-wolnym transition-colors duration-200 hover:bg-akcent ${
                       b.id === wybrana?.id ? "outline-2 outline-offset-2 outline-akcent" : ""
                     }`}
@@ -95,7 +99,7 @@ export function PanelKliniki() {
                 ) : (
                   <p
                     key={b.id}
-                    style={miejsce(widok, b, b.koniec)}
+                    style={{ ...miejsce(widok, b, b.koniec), ...(nowe.some((n) => nachodza(n, b)) ? { marginRight: "calc(50% + 3px)" } : {}) }}
                     className="min-w-0 overflow-hidden rounded-[3px] bg-plat px-2 py-1 text-xs leading-tight text-cichy"
                   >
                     <span className="block truncate">{b.imie}</span>
@@ -108,7 +112,7 @@ export function PanelKliniki() {
                 .map((g) => (
                   <p
                     key={`decyzja-${g.dzien}-${g.start}`}
-                    style={miejsce(widok, g, g.koniec)}
+                    style={obok(g)}
                     className="z-10 grid animate-wejscie place-items-center rounded-[3px] bg-tlo text-sm leading-none font-medium text-sygnal tabular-nums outline-2 -outline-offset-2 outline-sygnal"
                   >
                     {godzina(g.start)}?

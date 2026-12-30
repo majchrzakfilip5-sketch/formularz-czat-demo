@@ -1,9 +1,9 @@
 import {
-  BEZ_WARUNKOW, CZAS_WIZYTY, dodajDni, dopasujGodziny, dzienMiesiaca, dzienTygodnia, godzina, miesciSie, najblizszaWolna, nazwaDnia, saWarunki, spelnia, tenSam, uprosc,
+  BEZ_WARUNKOW, CZAS_WIZYTY, dodajDni, minutyMiedzy, dopasujGodziny, dzienMiesiaca, dzienTygodnia, godzina, miesciSie, najblizszaWolna, nazwaDnia, saWarunki, spelnia, tenSam, uprosc,
   type Termin, type Warunki,
 } from "./kalendarz.ts";
 import { kalendarzSlowami } from "./prompt.ts";
-import { ulozProsbe } from "./prosby.ts";
+import { chceWczesniej, proponujePytanie, prosiOPytanieOTermin, ulozProsbe, ulozProsbeOWczesniej } from "./prosby.ts";
 import { dosycPytan, pytanieOSprawe } from "./pytania.ts";
 import { ulozTerminarz, zmiesciSieNadal } from "./przyklady.ts";
 import {
@@ -316,6 +316,36 @@ function zDwoch(ostatnia: string, podane: Termin[]): Termin | null {
 const O_TERMINIE =
   /\d|termin|kiedy|godzin|jutr|dzis|dzien|rano|wieczor|popolud|poludni|pozni|wczesn|poniedz|wtor|srod|czwart|piat|sobot|niedziel|tydzien|tygodn|weekend|swiet|nie (?:moge|dam|pasuj|zdaz)|odpada|po (?:pracy|robocie|szkole|lekcj)|pracuj|zmian|wybierz|wymysl|zapis|umow|najblizsz|najszybc|wolne|\binn/;
 
+/**
+ * Pacjent chce przyjść wcześniej, niż jest wolne. Asystent nie pyta wtedy o zgodę na pytanie: prośba jest gotowa od razu,
+ * a do dentysty i tak trafia dopiero z adresem e-mail. Null oznacza, że rozmowa toczy się zwyczajnie.
+ */
+function prosbaOWczesniej(r: Rozumienie, dane: Zapytanie, teraz: Termin): Pick<OdpowiedzApi, "reply" | "ruch" | "prosba" | "proponowane" | "termin"> | null {
+  const { odPacjenta, notatka, granica, warunki, minuty, wolne, wolna } = zbierz(r, dane, teraz);
+  const ostatnia = dane.messages.at(-1)?.role === "user" ? (odPacjenta.at(-1) ?? "") : "";
+  const otwarta = dane.prosby.some((p) => p.stan === "szkic" || p.stan === "czeka");
+  if (!ostatnia || r.ruch === "alarm" || r.pytanie || dane.umowiona || otwarta || odPacjenta.length < 2 || !wolne.length) return null;
+  if (maJechacNaDyzur(odPacjenta) || potrzebaPierwszejPomocy(ostatnia)) return null;
+
+  const wlasnie = chceWczesniej(ostatnia);
+  const wprost = r.ruch === "zapytaj_dentyste" || prosiOPytanieOTermin(ostatnia) || proponujePytanie(r.reply);
+  if (!wlasnie && !(wprost && odPacjenta.slice(-4).some(chceWczesniej))) return null;
+
+  const podane = dane.proponowane.filter(wolna).toSorted((a, b) => minutyMiedzy(b, a));
+  const niz = dane.termin ?? podane[0] ?? (wprost ? wolne[0] : null);
+  // Asystent znalazł inną wolną godzinę, na przykład „a jutro wcześniej?”, więc dentysta nie jest potrzebny.
+  if (!niz || [...r.proponowane, ...(r.termin ? [r.termin] : [])].some((p) => wolna(p) && !tenSam(p, niz) && !podane.some((x) => tenSam(x, p)))) return null;
+  const t = TEKSTY[r.jezyk];
+  const wolnaWczesniej = wolne.find((w) => minutyMiedzy(w, niz) > 0 && spelnia({ ...warunki, doGodziny: null }, w, minuty));
+  const zwykle = (godziny: Termin[], wstep = "") => ({ reply: [wstep, t.proponuje(godziny, teraz.dzien)].filter(Boolean).join(" "), ruch: "rozmowa" as const, prosba: null, proponowane: godziny, termin: null });
+  if (wolnaWczesniej) return zwykle([wolnaWczesniej]);
+
+  const prosba = dane.prosby.some((p) => p.typ === "termin") ? null : ulozProsbeOWczesniej({ notatka, granica, warunki, niz, teraz, pacjenta: dane.zajete });
+  if (!prosba) return zwykle([niz], t.wczesniejNieMa);
+  // Podana wcześniej godzina dalej czeka w kalendarzu, gdyby dentysta odmówił.
+  return { reply: `${t.pytamOWczesniej} ${t.poleEmail}`, ruch: "zapytaj_dentyste", prosba, proponowane: dane.termin ? [] : [niz], termin: dane.termin };
+}
+
 function uloz(r: Rozumienie, dane: Zapytanie, teraz: Termin, tryb: OdpowiedzApi["tryb"]): Wynik {
   const { odPacjenta, nowa, notatka, granica, warunki, minuty, wolne, wolna, zajete, znane } = zbierz(r, dane, teraz);
   const ostatnia = dane.messages.at(-1)?.role === "user" ? (odPacjenta.at(-1) ?? "") : "";
@@ -323,6 +353,10 @@ function uloz(r: Rozumienie, dane: Zapytanie, teraz: Termin, tryb: OdpowiedzApi[
   const alarm = r.ruch === "alarm";
   const pilnosc = alarm || (notatka.nasilenie ?? 0) >= SILNY_BOL ? "pilne" : (r.pilnosc ?? (nowa ? null : dane.pilnosc) ?? pilnoscZRodzaju(notatka));
   const t = TEKSTY[r.jezyk];
+
+  const wczesniej = prosbaOWczesniej(r, dane, teraz);
+  // Życzenie „wcześniej” nie może przygasić w kalendarzu godziny, która pacjentowi zostaje.
+  if (wczesniej) return { odpowiedz: { ...wczesniej, jezyk: r.jezyk, notatka, pilnosc, warunki: dane.warunki, granica, tryb }, zastepcza: false };
 
   let ruch = r.ruch;
   // Wpisana godzina jest wolna w dniu, o którym mowa, więc nikt nie może odpisać, że jej nie ma.

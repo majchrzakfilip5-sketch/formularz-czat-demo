@@ -36,6 +36,7 @@ const PUSTE: Zapytanie = {
   messages: [], notatka: PUSTA_NOTATKA, pilnosc: null, warunki: BEZ_WARUNKOW, granica: null, termin: null, umowiona: null,
   zajete: [], proponowane: [], prosby: [],
 };
+const wczesniejszaNiz = (a: Termin, b: Termin) => a.dzien < b.dzien || (a.dzien === b.dzien && a.start < b.start);
 const pacjent = (...teksty: string[]): Wpis[] =>
   teksty.flatMap((content, i): Wpis[] => [...(i ? [{ role: "assistant" as const, content: "Dalej?" }] : []), { role: "user", content }]);
 const MODEL: Rozumienie = {
@@ -240,6 +241,37 @@ for (const [byla, nowa, ma] of [
 ] as const) sprawdz(`uwagi bez powtórek: ${ma}`, zModelu(["x"], { notatka: { uwagi: nowa } }, { notatka: { ...PUSTA_NOTATKA, uwagi: byla } }).notatka.uwagi === ma, zModelu(["x"], { notatka: { uwagi: nowa } }, { notatka: { ...PUSTA_NOTATKA, uwagi: byla } }).notatka.uwagi);
 
 sprawdz("bez pytania do dentysty nie ma odsyłania do pola na e-mail", zModelu(["a da sie na raty"], { reply: "Nie mam informacji o ratach. Proszę dopytać o to w polu na e-mail poniżej." }).reply === "Nie mam informacji o ratach.");
+
+// „A coś wcześniej?”, gdy wolnych godzin już nie ma: prośba do dentysty od razu, bez pytania o zgodę i bez 20:00.
+{
+  const pierwsza = ulozTerminarz(TERAZ, 60).wolne[0];
+  const jutroRozmowa = { co: "rozmowa o pracę", dzien: dodajDni(TERAZ.dzien, 1) };
+  const stan: Partial<Zapytanie> = { proponowane: [pierwsza], granica: jutroRozmowa, notatka: { ...PUSTA_NOTATKA, rodzaj: "wypelnienie", zab: "jedynka" } };
+  const jest = `Jest ${godzina(pierwsza.start)}.`;
+  const wczesniejsza = (x: Termin) => wczesniejszaNiz(x, pierwsza);
+  const dobra = (x: OdpowiedzApi) =>
+    x.ruch === "zapytaj_dentyste" && x.prosba !== null && tenSam(x.prosba.wczesniejNiz, pierwsza) && x.prosba.propozycje.length > 0 && x.prosba.propozycje.every(wczesniejsza) &&
+    x.reply.includes("e-mail") && tenSam(x.proponowane[0], pierwsza) && !x.warunki.doGodziny;
+  for (const pyta of ["kurczę, a cos wczesniej by sie udalo?", "a wcześniej?", "da się wcześniej", "nie ma nic wcześniej?", "jest jakiś wcześniejszy termin?"]) {
+    o = zModelu(["ukruszyła mi się jedynka, a jutro mam rozmowe o prace", pyta], { reply: `Niestety wcześniej nie ma wolnych godzin. ${jest}`, proponowane: [pierwsza], warunki: { ...BEZ_WARUNKOW, doGodziny: pierwsza.start } }, stan);
+    sprawdz(`prośba od razu: ${pyta}`, dobra(o) && !o.poprawka.length, o);
+  }
+  o = zModelu(["ukruszyła mi się jedynka", "a cos wczesniej?", "a zapytasz moze dentysty czy mnie przyjmie wczesniej?"], { reply: "Mogę zapytać dentystę o wcześniejszą porę." }, stan);
+  sprawdz("„a zapytasz dentysty?” nie wymaga drugiej zgody", dobra(o), o);
+  o = zModelu(["ukruszyła mi się jedynka", "a zapytasz dentysty czy mnie przyjmie wczesniej?", "ok"], { ruch: "zapytaj_dentyste", reply: "Zapytam dentystę." }, stan);
+  sprawdz("po „ok” też nie wychodzi pytanie o godzinę po zamknięciu", dobra(o), o);
+  o = zModelu(["ukruszyła mi się jedynka", "a cos wczesniej?"], { reply: jest }, { ...stan, proponowane: [], termin: pierwsza });
+  sprawdz("wybrana godzina zostaje, gdy dentysta odpowiada", o.prosba !== null && tenSam(o.termin, pierwsza), o);
+  o = zModelu(["ukruszyła mi się jedynka", "a cos wczesniej?"], { reply: jest, proponowane: [pierwsza] }, { ...stan, prosby: [{ typ: "termin", stan: "odmowa" }] });
+  sprawdz("po odmowie dentysty nie pytamy drugi raz", o.prosba === null && o.reply.startsWith(TEKSTY.pl.wczesniejNieMa) && tenSam(o.proponowane[0], pierwsza), o);
+  const pozna = ulozTerminarz(TERAZ, 60).wolne.at(-1)!;
+  o = zModelu(["ukruszyła mi się jedynka", "a cos wczesniej?"], { reply: "Mogę zapytać dentystę." }, { ...stan, proponowane: [pozna] });
+  sprawdz("gdy wcześniej jest wolne, dentysta nie jest potrzebny", o.prosba === null && o.proponowane.length === 1 && wczesniejszaNiz(o.proponowane[0], pozna), o);
+  for (const nie of ["wcześniej nie dam rady", "byłem wcześniej u innego dentysty", "nie mogę wcześniej", "ta wcześniejsza", "miałem wcześniej plombę", "bolało wcześniej"]) {
+    sprawdz(`to nie prośba o wcześniejszą godzinę: ${nie}`, zModelu(["ukruszyła mi się jedynka", nie], { reply: "Dobrze." }, stan).prosba === null);
+  }
+  sprawdz("pytanie medyczne idzie starą drogą", zModelu(["ukruszyła mi się jedynka", "a cos wczesniej? i czy moge brac leki"], { ruch: "zapytaj_dentyste", pytanie: "Czy można brać leki?" }, stan).prosba?.typ === "pytanie");
+}
 
 // Kroki, których nie wolno wykonać.
 const granica = { dzien: dodajDni(TERAZ.dzien, 4), co: "ślub" };
@@ -577,7 +609,7 @@ for (const [tekst, cel] of [
   ["mam nocną zmianę, godziny po 12", null], ["kończę zmianę o godzinie 15 i boli mnie ząb", null], ["chcę wymienić plombę", null], ["chcę zmienić koronę na nową", null], ["chcę odwołać", "odwolanie"], ["ból zmienia się co godzinę", null], ["boli mnie ząb i nie mogę przełożyć wyjazdu", null], ["lekarz odwołał mi leki", null], ["mam zmianę na dziąśle", null],
 ] as const) sprawdz(`czy to zmiana wizyty: ${tekst}`, oZmiane(tekst) === cel, oZmiane(tekst));
 
-// „Wypełnij za mnie” podaje losowych pacjentów, każdego z inną sprawą.
+// Przyciski „Tylko w demo” wstawiają losowych pacjentów, każdego z inną sprawą.
 const wylosowani = Array.from({ length: ZMYSLENI.length * 3 }, losowyPacjent);
 sprawdz("losowi pacjenci: wszyscy po kolei, nikt dwa razy pod rząd", new Set(wylosowani.slice(0, ZMYSLENI.length)).size === ZMYSLENI.length && wylosowani.every((p, i) => p !== wylosowani[i - 1]));
 sprawdz("każdy ma inne imię i numer", new Set(ZMYSLENI.map((p) => p.imie)).size === ZMYSLENI.length && new Set(ZMYSLENI.map((p) => p.telefon)).size === ZMYSLENI.length);

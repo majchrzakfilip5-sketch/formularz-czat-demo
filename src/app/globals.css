@@ -171,8 +171,8 @@
   .studio::after {
     content: "";
     position: absolute;
-    inset: 80% 0 -1px;
-    background: linear-gradient(to top, var(--color-scena), transparent);
+    inset: 82% 0 -1px;
+    background: linear-gradient(to top, var(--color-scena), color-mix(in srgb, var(--color-scena) 55%, transparent) 25%, color-mix(in srgb, var(--color-scena) 16%, transparent) 60%, transparent);
   }
   .przycisk {
     display: inline-flex;
@@ -361,8 +361,8 @@
     --color-na-guziku: #14171a;
     --brzeg: 2rem;
     --rzad-pol: 4.25rem;
-    --pod-polami: 2.1rem;
     --rzad-czatu: 3.75rem;
+    --demo: 4.25rem;
     --brzeg-czatu: 1.5rem;
     --naglowek: 3.75rem;
     --pytanie: clamp(2.4rem, 3.1vw, 3.5rem);
@@ -395,7 +395,7 @@
     position: absolute;
     top: calc(var(--brzeg) * 0.72 + var(--pytanie) * 1.1 + 1.25rem);
     right: var(--brzeg);
-    bottom: calc(var(--brzeg) + var(--rzad-pol) + var(--pod-polami) + 0.8rem);
+    bottom: calc(var(--brzeg) + var(--demo) + var(--rzad-pol) + 1.8rem);
     left: var(--brzeg);
     resize: none;
     border-radius: 6px;
@@ -450,15 +450,6 @@
   .czat-blad:empty {
     display: none;
   }
-  .czat-kontakt {
-    position: absolute;
-    right: calc(var(--brzeg) + 11.75rem);
-    bottom: calc(var(--brzeg) + var(--pod-polami));
-    left: var(--brzeg);
-    display: grid;
-    grid-template-columns: 4fr 5fr;
-    gap: 0.75rem;
-  }
   .czat-dana {
     position: relative;
     display: block;
@@ -484,25 +475,47 @@
     font-size: 1.1875rem;
     line-height: 1.5;
   }
+  /* Narzędzie dla oglądającego demo, a nie część formularza: przerywana ramka i podpis. */
   .czat-demo {
-    position: absolute;
-    right: var(--brzeg);
-    bottom: calc(var(--brzeg) - 0.35rem);
-    left: var(--brzeg);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.3rem 1.25rem;
+    margin-top: 0.9rem;
+    border: 1px dashed #66727b;
+    border-radius: 6px;
+    padding: 0.6rem 0.9rem;
     font-size: var(--text-sm);
-    line-height: 1.5;
+    line-height: 1.45;
     color: var(--color-cichy);
+  }
+  .czat-demo b {
+    margin-right: 0.6em;
+    font-weight: 500;
+    color: var(--color-tekst);
   }
   .czat-demo button {
     color: var(--color-tekst);
   }
+  .czat > form > .czat-demo {
+    position: absolute;
+    right: var(--brzeg);
+    bottom: var(--brzeg);
+    left: var(--brzeg);
+    height: var(--demo);
+    margin: 0;
+  }
+  .czat > form > .czat-demo b {
+    display: block;
+  }
   .czat-wyslij {
     position: absolute;
     right: var(--brzeg);
-    bottom: calc(var(--brzeg) + var(--pod-polami));
+    bottom: calc(var(--brzeg) + var(--demo) + 0.9rem);
     z-index: 2;
     display: flex;
-    width: 11rem;
+    width: calc(100% - 2 * var(--brzeg));
     height: var(--rzad-pol);
     align-items: center;
     justify-content: center;
@@ -542,7 +555,6 @@
   }
   /* To, co jest tylko w jednym z układów, pojawia się, gdy reszta jest już prawie na miejscu. */
   .czat-pytanie,
-  .czat-kontakt,
   .czat-demo {
     transition:
       opacity var(--krotko) calc(var(--ruch) * 0.55),
@@ -550,12 +562,12 @@
   }
   .czat-naglowek,
   .czat-lista,
-  .czat-trwa :is(.czat-pytanie, .czat-kontakt, .czat-demo) {
+  .czat-trwa > form > :is(.czat-pytanie, .czat-demo) {
     visibility: hidden;
     opacity: 0;
     transition: none;
   }
-  .czat-trwa :is(.czat-pytanie, .czat-kontakt, .czat-demo) {
+  .czat-trwa > form > :is(.czat-pytanie, .czat-demo) {
     transition:
       opacity calc(var(--krotko) * 0.7),
       visibility 0s calc(var(--krotko) * 0.7);
@@ -777,31 +789,22 @@
       font-size: 1.125rem;
     }
   }
-  /* Wąska karta: na telefonie i na małym laptopie, gdzie obok stoi kalendarz. Przycisk schodzi pod pola. */
+  /* Wąska karta: na telefonie i na małym laptopie, gdzie obok stoi kalendarz. */
   @media (max-width: 640px), (min-width: 1024px) and (max-width: 1279px) {
     .czat {
       --brzeg: 1.15rem;
+      --demo: 6rem;
     }
     .czat:not(.czat-trwa) {
-      height: 34rem;
+      height: 31rem;
     }
     .czat-pole {
-      bottom: calc(var(--brzeg) + 2 * var(--rzad-pol) + 4.9rem);
       padding: 1rem 1.1rem;
-    }
-    .czat-kontakt {
-      right: var(--brzeg);
-      bottom: calc(var(--brzeg) + var(--rzad-pol) + 3.9rem);
-      gap: 0.6rem;
-    }
-    .czat-wyslij {
-      width: calc(100% - 2 * var(--brzeg));
-      bottom: calc(var(--brzeg) + 3.3rem);
     }
     .czat-blad {
       top: auto;
       right: calc(var(--brzeg) + 0.6rem);
-      bottom: calc(var(--brzeg) + 2 * var(--rzad-pol) + 5.5rem);
+      bottom: calc(var(--brzeg) + var(--demo) + var(--rzad-pol) + 2.4rem);
     }
   }
   @media (max-width: 359px) {
@@ -809,13 +812,10 @@
       font-size: var(--text-xs);
     }
   }
-  /* Zdanie o demo i przycisk obok niego nie mieszczą się tu w jednej linii. */
-  @media (min-width: 1280px) and (max-width: 1439px) {
-    .czat {
-      --pod-polami: 3.6rem;
-    }
-    .czat-demo button {
-      display: block;
+  /* Napis i przycisk mają się zmieścić w jednym rzędzie także w najwęższej karcie obok kalendarza. */
+  @media (min-width: 1280px) and (max-width: 1399px) {
+    .czat > form > .czat-demo {
+      font-size: 0.9375rem;
     }
   }
   @media (min-width: 1024px) {

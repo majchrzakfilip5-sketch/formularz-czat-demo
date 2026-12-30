@@ -33,7 +33,8 @@ export const KOLORY = {
 };
 /** Światła w kolejności: lewe, przednie, prawe, kontra, górne, otoczenie. A i B to dwa ustawienia, między którymi przechodzi strona. */
 export const SKLAD = {
-  porcelana: { A: [1.1, 0.25, 0.30, 1, 0.7, 0.6], B: [0.30, 0.25, 1.15, 0.6, 0.7, 0.6], S: [0.7, 0.2, 0.5, 1, 0.8, 0.7], eksp: 0.64 },
+  // Lewe światło jest łagodne, bo mocniejsze robiło na prawym boku korony szarą plamę.
+  porcelana: { A: [0.7, 0.25, 0.725, 0.8, 0.7, 0.6], B: [0.30, 0.25, 1.15, 0.6, 0.7, 0.6], S: [0.7, 0.2, 0.5, 1, 0.8, 0.7], eksp: 0.64 },
   grafit: { A: [1, 0.22, 0.26, 1.2, 1.5, 1], B: [0.24, 0.22, 1.1, 0.7, 1.5, 1], S: [0.8, 0.1, 0.5, 1.3, 1.6, 1.4], eksp: 0.6 },
   kobalt: { A: [1, 0.22, 0.28, 1.1, 1.3, 1], B: [0.26, 0.22, 1.1, 0.6, 1.3, 1], S: [0.7, 0.1, 0.45, 1.1, 1.3, 1.2], eksp: 0.62 },
 };

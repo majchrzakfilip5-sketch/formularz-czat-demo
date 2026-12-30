@@ -1,11 +1,11 @@
 "use client";
 
 import { useId, useState } from "react";
-import { dzienMiesiaca, nazwaDnia, opisTerminu } from "@/lib/kalendarz";
+import { dzienMiesiaca, godzina, nazwaDnia, opisTerminu } from "@/lib/kalendarz";
 import { odpowiedzJakoDentysta, useRozmowa } from "@/lib/magazyn";
 import { cytatySpoza, opisGranicy } from "@/lib/opis";
 import { LIMIT_ZNAKOW, type Prosba } from "@/lib/schemat";
-import { kiedyDokladnie } from "@/lib/teksty";
+import { kiedy, kiedyDokladnie } from "@/lib/teksty";
 
 const NA_WIZYCIE = "Omówimy to na wizycie, zanim cokolwiek zrobimy.";
 
@@ -13,8 +13,9 @@ const NA_WIZYCIE = "Omówimy to na wizycie, zanim cokolwiek zrobimy.";
 export function ProsbaDoDentysty({ prosba }: { prosba: Prosba }) {
   const { pola: { email }, notatka } = useRozmowa();
   const [tekst, setTekst] = useState("");
+  const [przyjmuje, setPrzyjmuje] = useState(false);
   const pole = useId();
-  const { granica, typ, propozycje, powod, pytanie, minuty } = prosba;
+  const { granica, typ, propozycje, powod, pytanie, minuty, wczesniejNiz } = prosba;
   const tresc = typ === "pytanie" ? pytanie : powod || pytanie;
   const odpowiedz = (o: Parameters<typeof odpowiedzJakoDentysta>[1]) => odpowiedzJakoDentysta(prosba.id, o);
 
@@ -24,10 +25,11 @@ export function ProsbaDoDentysty({ prosba }: { prosba: Prosba }) {
         <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-[4px] bg-alarm text-na-alarmie text-sm leading-none">
           !
         </span>
-        {typ === "termin" ? "Pacjent prosi o wejście poza grafikiem" : "Pacjent pyta dentystę"}
+        {wczesniejNiz ? "Pacjent pyta o wcześniejszą godzinę" : typ === "termin" ? "Pacjent prosi o wejście poza grafikiem" : "Pacjent pyta dentystę"}
       </h2>
       <p className="mt-3 text-lg leading-snug break-words">{tresc}</p>
       <p className="mt-1.5 text-sm text-mgla">
+        {wczesniejNiz && `Najbliższa wolna jest ${kiedyDokladnie(wczesniejNiz)}. `}
         {granica && `${opisGranicy(granica)}: ${nazwaDnia(granica.dzien)}, ${dzienMiesiaca(granica.dzien)}. `}
         {typ === "termin" && `Potrzeba około ${minuty} minut.`}
         {cytatySpoza(tresc, notatka.wazne).map((c) => ` ${c}.`)}
@@ -36,11 +38,25 @@ export function ProsbaDoDentysty({ prosba }: { prosba: Prosba }) {
       <p className="mt-1.5 text-sm break-words text-mgla">Kontakt: {email}</p>
 
       <p className="mt-4 text-sm text-mgla">
-        {typ === "termin" ? "Zgoda od razu potwierdzi pacjentowi wizytę:" : "Odpowiedź od razu trafi do pacjenta:"}
+        {przyjmuje ? `O której znajdzie się czas ${kiedy(propozycje[0].dzien)}?` : wczesniejNiz ? "Odpowiedź od razu trafi do pacjenta:" : typ === "termin" ? "Zgoda od razu potwierdzi pacjentowi wizytę:" : "Odpowiedź od razu trafi do pacjenta:"}
       </p>
       {typ === "termin" ? (
         <div className="mt-2 grid gap-1.5">
-          {propozycje.map((t) => (
+          {wczesniejNiz && !przyjmuje && (
+            <button type="button" onClick={() => setPrzyjmuje(true)} className="odpowiedz-dentysty">
+              Tak, przyjmę wcześniej
+            </button>
+          )}
+          {przyjmuje && (
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(5rem,1fr))] gap-1.5">
+              {propozycje.map((t) => (
+                <button key={t.start} type="button" aria-label={`Przyjmę ${kiedyDokladnie(t)}`} onClick={() => odpowiedz({ termin: t })} className="odpowiedz-dentysty justify-center tabular-nums">
+                  {godzina(t.start)}
+                </button>
+              ))}
+            </div>
+          )}
+          {!wczesniejNiz && propozycje.map((t) => (
             <button key={opisTerminu(t)} type="button" onClick={() => odpowiedz({ termin: t })} className="odpowiedz-dentysty">
               Przyjmę {kiedyDokladnie(t)}
             </button>

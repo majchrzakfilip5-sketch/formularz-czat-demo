@@ -11,7 +11,7 @@ export const naJezyk = (kod: string): Jezyk => JEZYKI.find((j) => j === kod) ?? 
 const KIEDY = ["w niedzielę", "w poniedziałek", "we wtorek", "w środę", "w czwartek", "w piątek", "w sobotę"];
 const PRZED = ["niedzielą", "poniedziałkiem", "wtorkiem", "środą", "czwartkiem", "piątkiem", "sobotą"];
 
-const kiedy = (dzien: string) => KIEDY[dzienTygodnia(dzien)];
+export const kiedy = (dzien: string) => KIEDY[dzienTygodnia(dzien)];
 /** Twarde spacje, żeby data i godzina nie rozpadały się na dwie linie. */
 const twardo = (t: string) => t.replace(/(\d) (?=\p{L})|\b(o|at) (?=\d)/gu, "$1$2\u00a0");
 export const kiedyDokladnie = (t: Termin) => twardo(`${kiedy(t.dzien)}, ${dzienMiesiaca(t.dzien)}, o ${godzina(t.start)}`);
@@ -66,6 +66,12 @@ export type Teksty = {
   /** Słowa dentysty po kliknięciu zgody albo odmowy. Dzień to ten, przed którym pacjent musi zdążyć. */
   przyjmie: (dzien: string | null) => string;
   odmawia: (dzien: string | null) => string;
+  /** Pacjent chce przyjść wcześniej, a wolnych godzin już nie ma: pytamy dentystę od razu, bez dodatkowej zgody. */
+  pytamOWczesniej: string;
+  /** Nawet dentysta nie miałby kiedy przyjąć wcześniej albo już odpowiedział. */
+  wczesniejNieMa: string;
+  przyjmieMiedzy: string;
+  odmawiaWczesniej: string;
   /** Wybity ząb stały liczy się w minutach. Treść według wytycznych IADT z 2020 roku. */
   pierwszaPomoc: string;
   /** Dziecko albo nie wiadomo, czy ząb był stały: mleczny włożony z powrotem szkodzi, więc ząb jedzie w mleku, a ocenia go dyżur. */
@@ -116,6 +122,10 @@ export const TEKSTY: Record<Jezyk, Teksty> = {
     przyjmie: (dzien) => `Tak, zapraszam poza grafikiem${dzien ? `, jeszcze przed ${PRZED[dzienTygodnia(dzien)]}` : ""}.`,
     odmawia: (dzien) =>
       `Niestety nie znajdę czasu poza grafikiem${dzien ? ` przed ${PRZED[dzienTygodnia(dzien)]}` : ""}.`,
+    pytamOWczesniej: "Wolnych godzin wcześniej już nie ma, ale zapytam dentystę, czy znajdzie chwilę między pacjentami.",
+    wczesniejNieMa: "Wcześniej niestety się nie uda.",
+    przyjmieMiedzy: "Tak, znajdę chwilę między pacjentami. Zapraszam.",
+    odmawiaWczesniej: "Niestety wcześniej mam już komplet pacjentów.",
     pierwszaPomocDziecko:
       "Tu liczą się minuty. Proszę chwycić ząb za koronę, nie za korzeń, włożyć go do zimnego mleka i od razu jechać z nim na ostry dyżur stomatologiczny. Nie wiadomo, czy to ząb stały, więc proszę go nie wkładać na miejsce, ocenią to na dyżurze. Najbliższy dyżur poda bezpłatna, całodobowa infolinia NFZ 800 190 590, a gdy nie ma go w pobliżu, trzeba jechać na SOR.",
     naDyzur: "Przy wybitym zębie proszę od razu jechać na ostry dyżur stomatologiczny. Najbliższy poda infolinia NFZ 800 190 590, a gdy nie ma go w pobliżu, trzeba jechać na SOR.",
@@ -160,6 +170,10 @@ export const TEKSTY: Record<Jezyk, Teksty> = {
     przyjmie: (dzien) => `I can do it. I will see you outside my usual hours${dzien ? `, before ${enDzien(dzien)}` : ""}.`,
     odmawia: (dzien) =>
       `Sorry, I cannot see you outside my usual hours${dzien ? ` before ${enDzien(dzien)}` : ""}.`,
+    pytamOWczesniej: "There is nothing free earlier, but I will ask the dentist about fitting you in between patients.",
+    wczesniejNieMa: "Unfortunately nothing earlier is possible.",
+    przyjmieMiedzy: "Yes, I can fit you in between patients. See you then.",
+    odmawiaWczesniej: "Sorry, I am fully booked before that.",
     pierwszaPomocDziecko:
       "Minutes matter here. Hold the tooth by the crown, not the root, put it in cold milk and go straight to an emergency dentist with it. It may be a baby tooth, so do not put it back in place, they will assess it there. The free 24-hour NFZ helpline, 800 190 590, will tell you where the nearest one is, and if there is none nearby, go to the emergency department.",
     naDyzur: "With a knocked-out tooth, go straight to an emergency dentist, or to the emergency department if there is none nearby.",
@@ -203,6 +217,10 @@ export const TEKSTY: Record<Jezyk, Teksty> = {
     umowmyNowa: "Добре, запишімо новий візит. Що сталося?",
     przyjmie: () => "Так, прийму Вас поза графіком.",
     odmawia: () => "На жаль, не зможу прийняти Вас поза графіком.",
+    pytamOWczesniej: "Раніше вільних годин уже немає, але я запитаю стоматолога, чи знайде він час між пацієнтами.",
+    wczesniejNieMa: "На жаль, раніше не вийде.",
+    przyjmieMiedzy: "Так, знайду час між пацієнтами. Чекаю на Вас.",
+    odmawiaWczesniej: "На жаль, до того часу в мене вже все зайнято.",
     pierwszaPomocDziecko:
       "Тут важлива кожна хвилина. Візьміть зуб за коронку, не за корінь, покладіть його в холодне молоко й одразу їдьте з ним до чергового стоматолога. Невідомо, чи це постійний зуб, тому не вставляйте його на місце, це оцінить лікар. Де найближчий черговий стоматолог, підкаже безкоштовна цілодобова лінія NFZ 800 190 590, а якщо його немає поруч, їдьте до відділення невідкладної допомоги.",
     naDyzur: "З вибитим зубом одразу їдьте до чергового стоматолога, а якщо його немає поруч, до відділення невідкладної допомоги.",
@@ -219,7 +237,7 @@ export const TEKSTY: Record<Jezyk, Teksty> = {
   },
 };
 
-/** Pola danych w rozmowie. Kto podał je już w formularzu, tego nikt nie prosi o nie drugi raz. */
+/** Pola danych w rozmowie. Kto podał je już na czacie, tego nikt nie prosi o nie drugi raz. */
 const PROSBY_O_DANE: [RegExp, string][] = [
   [/Proszę (?:jeszcze |tylko |teraz )?(?:wpisać|podać|uzupełnić|zostawić) (?:poniżej )?(?:swoje )?imię (?:i|oraz) (?:numer telefonu|numer|telefon)(?: poniżej)?/iu, "Wystarczy potwierdzić poniżej"],
   [/Please (?:just )?(?:enter|leave|add|fill in) your name and (?:phone number|number|phone)(?: below)?/iu, "Please confirm below"],
