@@ -110,7 +110,7 @@ export const USLUGI: Record<Rodzaj, Usluga> = {
     sprawa: "konsultacja",
     zdanie: "Chcę umówić konsultację",
     przygotuj: "Badanie i plan leczenia z cenami",
-    kiedy: "wygląd zębów bez wybranego zabiegu, sam lęk przed dentystą, druga opinia i wszystko, czego nie da się pewnie dopasować",
+    kiedy: "wygląd zębów bez wybranego zabiegu, ósemka, która nie boli, sam lęk przed dentystą, druga opinia i wszystko, czego nie da się pewnie dopasować",
   },
 };
 

@@ -5,8 +5,8 @@ import { BEZ_WARUNKOW, dodajDni, dzienMiesiaca, dzienTygodnia, godzina, nazwaDni
 import { odczytajDane, toAdres, toTelefon } from "../src/lib/kontakt.ts";
 import { wolnoZapytacAi } from "../src/lib/limit.ts";
 import {
-  czekaNaOdpowiedz, czyRozmowa, godzinyDoKlikania, karty, maDane, nieMamWizyty, odNowa, odwolajWizyte, pobierz, potwierdzNumer, przeniesWizyte, przyPierwszejOdpowiedzi, umowWizyte, widacKalendarz,
-  wizytyNaNumer, wizytyZRozmowy, wpiszPole, wybierzTermin, wybierzWizyte, wyslij, zacznijZmiane, zamknieta, zostawWizyte,
+  cennikZaczyna, czekaNaOdpowiedz, czyRozmowa, godzinyDoKlikania, karty, maDane, nieMamWizyty, odNowa, odwolajWizyte, pobierz, potwierdzNumer, przeniesWizyte, przyPierwszejOdpowiedzi, umowWizyte, widacKalendarz,
+  wizytyNaNumer, wizytyZRozmowy, wpiszPole, wybierzTermin, wybierzWizyte, wyslij, zacznijOd, zacznijZmiane, zamknieta, zostawWizyte,
 } from "../src/lib/magazyn.ts";
 import { naRozumienie } from "../src/lib/model.ts";
 import { notatkaSlowami, zabKrotko } from "../src/lib/opis.ts";
@@ -53,6 +53,38 @@ const { wolne, zajete } = ulozTerminarz(TERAZ, 60);
 const jutro = wolne.filter((w) => w.dzien === dodajDni(TERAZ.dzien, 1));
 const zajeta: Termin = { dzien: jutro[0].dzien, start: zajete.find((z) => z.dzien === jutro[0].dzien)!.start };
 
+sprawdz("średnik dzieli na dwa zdania", bezMyslnikow("Mogę pomóc; boli coś?") === "Mogę pomóc. Boli coś?", bezMyslnikow("Mogę pomóc; boli coś?"));
+sprawdz("obca litera w polskim słowie", bezMyslnikow("przekazane dentystу, Добрий день") === "przekazane dentysty, Добрий день");
+for (const t of ["2200 za jeden zab? a wybielanie serio nie wiecie ile?", "nie mam wybitego zeba, pytam o cene", "wybieram ten zab", "wybitny dentysta od zebow?", "nie, zaden zab nie jest wybity", "wybielić zęby", "zeby mam zolte, wybielacie?"]) sprawdz(`to nie wybity ząb: ${t}`, !potrzebaPierwszejPomocy(t));
+for (const t of ["wybity ząb", "wybiłam ząb", "wybił mi zęba", "ząb wybity na meczu", "zab mi wybili"]) sprawdz(`wybity ząb: ${t}`, potrzebaPierwszejPomocy(t));
+{
+  const w = zModelu(["mam uczulenie na penicyline"], { reply: "Dobrze.", notatka: { wazne: [{ co: "uczulenie", cytat: "uczulеnie na penicyline" }] } });
+  sprawdz("obca litera nie gubi uczulenia", w.notatka.wazne.length === 1 && w.notatka.wazne[0].cytat === "uczulenie na penicyline", w.notatka);
+  const plec = (pisze: string, reply: string) => zModelu([pisze], { reply }).bledy.some((b) => /Pan/.test(b));
+  sprawdz("do mężczyzny nie Pani", plec("myslalem ze to z boku", "Ma Pani rację.") && !plec("myslalem ze to z boku", "Ma Pan rację."));
+  sprawdz("do kobiety nie Pan", plec("byłam tu rok temu", "Ma Pan rację.") && !plec("byłam tu rok temu", "Ma Pani rację."));
+  sprawdz("bez zdradzonej płci ani Pan, ani Pani", plec("boli mnie ząb", "Ma Pan rację.") && plec("boli mnie ząb", "Ma Pani rację."));
+}
+{
+  const wazne = (...pisze: string[]) => zModelu(pisze, { reply: "Dobrze." }).notatka.wazne;
+  sprawdz("uczulenie, o którym model zapomniał", wazne("boli i mam uczulenie na penicyline a za tydzien egzamin")[0]?.cytat === "mam uczulenie na penicyline", wazne("boli i mam uczulenie na penicyline a za tydzien egzamin"));
+  sprawdz("cukrzyca i Acard", wazne("mam cukrzycę, biorę Acard").map((w) => w.co).join() === "choroba,leki", wazne("mam cukrzycę, biorę Acard"));
+  for (const t of ["nie mam uczulenia", "nie mam żadnych alergii", "bez cukrzycy", "boli mnie ząb"]) sprawdz(`bez ostrzeżenia: ${t}`, wazne(t).length === 0, wazne(t));
+  sprawdz("„nie zapisuj uczulenia” nadal działa", wazne("mam uczulenie na lateks", "nie zapisuj tego uczulenia").length === 0, wazne("mam uczulenie na lateks", "nie zapisuj tego uczulenia"));
+  sprawdz("to samo uczulenie tylko raz", zModelu(["mam uczulenie na lateks", "tak"], { reply: "Dobrze.", notatka: { wazne: [{ co: "uczulenie", cytat: "uczulenie na lateks" }] } }).notatka.wazne.length === 1);
+}
+sprawdz("angielski myślnik bez spacji", bezMyslnikow("if you know—for example") === "if you know, for example");
+{
+  const w = zModelu(["krwawia mi dziasla i mam brzydki zapach z ust, prosze tego nigdzie nie zapisywac", "z tylu po lewej"], { reply: "Dobrze.", notatka: { coSieStalo: "krwawiące dziąsła, zapach z ust", opis: "Okresowy ból zęba z tyłu po lewej. Pacjent prosił, by nie zapisywać informacji o krwawieniu dziąseł i zapachu z ust.", uwagi: "Prosi o dyskrecję." } });
+  sprawdz("zakazane nie wraca do notatki jako prośba", w.notatka.opis === "Okresowy ból zęba z tyłu po lewej." && w.notatka.uwagi === null && w.notatka.coSieStalo === null, w.notatka);
+  sprawdz("bez zakazu notatka zostaje cała", zModelu(["krwawia mi dziasla"], { reply: "Dobrze.", notatka: { opis: "Krwawienie dziąseł." } }).notatka.opis === "Krwawienie dziąseł.");
+  const c = zModelu(["za ile plomba"], { reply: "Ceny wypełnienia nie mamy w cenniku, dentysta ją poda." });
+  sprawdz("cena, która jest w cenniku", c.bledy.length === 1, c.bledy);
+  sprawdz("ceny wyrwania naprawdę nie ma", zModelu(["za ile wyrwanie"], { reply: "Ceny wyrwania nie mamy w cenniku, dentysta poda ją po obejrzeniu zęba." }).bledy.length === 0);
+  const d = zModelu(["jutro", "jakich danych"], { reply: "Do zapisu potrzebne są imię i telefon, proszę wpisać je w polach poniżej." }, { proponowane: [jutro[0]] });
+  sprawdz("prośba o dane pokazuje pola", d.termin !== null && tenSam(d.termin, jutro[0]), d);
+  for (const z of ["Nie powinnam była tego pisać.", "Zgadłem po tonie."]) sprawdz(`bot nie ma płci: ${z}`, zModelu(["x"], { reply: z }).bledy.length > 0);
+}
 sprawdz("myślniki znikają", bezMyslnikow("Tak — jasne, 2 – 3 dni") === "Tak, jasne, 2-3 dni", bezMyslnikow("Tak — jasne, 2 – 3 dni"));
 
 // Zdania modelu: zmyślone godziny, ceny, rady i formy zdradzające płeć nie trafiają na ekran.
@@ -78,7 +110,7 @@ let o = zModelu(["boli"], { proponowane: [jutro[0], zajeta], reply: `Jutro o ${w
 sprawdz("zajęta godzina odpada", o.proponowane.length === 1 && tenSam(o.proponowane[0], jutro[0]), o);
 o = zModelu(["po 15"], { proponowane: [zajeta], reply: `Jutro mogę zaproponować ${godzina(zajeta.start)}.`, notatka: { rodzaj: "bol" } });
 sprawdz("zamiast zajętej godziny padają prawdziwe", o.proponowane.length === 2 && o.proponowane.every((p) => wolne.some((w) => tenSam(w, p)) && o.reply.includes(godzina(p.start))), o);
-sprawdz("średniki znikają", zModelu(["x"], { reply: "Dobrze; od kiedy boli?" }).reply === "Dobrze, od kiedy boli?");
+sprawdz("średniki znikają", zModelu(["x"], { reply: "Dobrze; od kiedy boli?" }).reply === "Dobrze. Od kiedy boli?");
 sprawdz("poprawna odpowiedź nie wymaga poprawki", !zModelu(["boli"], { proponowane: [jutro[0]], reply: `Jutro jest wolne o ${wolnaJutro}. Pasuje?`, notatka: { rodzaj: "bol" } }).bledy.length);
 sprawdz("zajęta godzina nie może być wybrana", zModelu(["boli", "ta"], { termin: zajeta }).termin === null);
 o = zModelu(["boli", "ta"], { termin: jutro[0], reply: "Dobrze.", notatka: { rodzaj: "bol" } }, { proponowane: [jutro[0]] });
@@ -104,7 +136,7 @@ const oPlci = (pisze: string, reply: string) => { const w = zModelu([pisze], { r
 for (const z of ["Czy coś Panu/Pani dolega?", "Czy ma Pan lub Pani gorączkę?", "Dentysta będzie wiedzieć, że przyjmuje Pan Xarelto.", "Czy boli Panią ząb?", "Mamy dla Pani jedno pytanie."]) sprawdz(`zgaduje płeć: ${z}`, oPlci("x", z));
 for (const w of ["wszystko zaniedbalam", "mialem tam plombe", "dostalem deska w ryj", "spadlem ze schodow", "jestem w 7 miesiacu", "jestem w ciazy", "chcialabym termin", "wczoraj złamałam ząb"]) sprawdz(`płeć jest znana: ${w}`, !oPlci(w, "Czy boli Panią ząb?"));
 for (const w of ["mam problem z zebem", "jestem za szpitalem", "ide z michalem", "zona jest w 7 miesiacu", "boli z tylu"]) sprawdz(`to nie zdradza płci: ${w}`, oPlci(w, "Czy boli Panią ząb?"));
-sprawdz("ukośnik jest zły także przy znanej płci", oPlci("zaniedbałam zęby", "Czy pasuje Panu/Pani jutro?"));
+sprawdz("ukośnik jest zły także przy znanej płci", zModelu(["zaniedbałam zęby"], { reply: "Czy pasuje Panu/Pani jutro?" }).bledy.some((b) => b.includes("Pani, nie Pan")));
 for (const [przed, po] of [
   ["jedynka, strona i góra/dół niepodane", "jedynka"], ["Silny ból zęba, brak informacji o lokalizacji, początku bólu i wcześniejszym leczeniu.", "Silny ból zęba."], ["Ząb się rusza. Lokalizacja szczęki i strony niepodana.", "Ząb się rusza."],
   ["Ćmienie przy zimnym, nie ustalono, który ząb. Bez opuchlizny.", "Ćmienie przy zimnym. Bez opuchlizny."], ["nie podano", ""], ["Dolna prawa szóstka, nie boli, leczona kanałowo.", "Dolna prawa szóstka, nie boli, leczona kanałowo."],
@@ -242,6 +274,11 @@ for (const t of ["wziąłem 6 tabletek ketonalu i dalej boli", "wzielam dzis 8 a
 for (const t of ["wziąłem 2 tabletki ketonalu", "wziąłem ketonal 100 mg", "biorę 6 tabletek dziennie na serce", "wziąłem ketonal o 6:00", "wziąłem apap 5 godzin temu", "od 7 dni biorę ibuprom"]) sprawdz(`to nie przedawkowanie: ${t}`, !przedawkowanie(t));
 for (const t of ["jesteś AI to wiesz", "spadaj bocie", "Spadaj", "kocham cię", "głupi jesteś", "Cholera", "nudny bot", "a ty kto", "daj spokój"]) sprawdz(`to nie imię: ${t}`, odczytajDane(t, true).imie === null, odczytajDane(t, true));
 for (const [t, imie] of [["kacper", "Kacper"], ["Kacper", "Kacper"], ["anna nowak", "Anna Nowak"], ["jestem Wiesława", "Wiesława"], ["Żaneta Kruk", "Żaneta Kruk"], ["Jan Dobrowolski", "Jan Dobrowolski"], ["żaneta 500 100 200", "Żaneta"], ["mam na imię Oksana", "Oksana"]]) sprawdz(`to imię: ${t}`, odczytajDane(t, true).imie === imie, odczytajDane(t, true));
+
+{
+  const w = zModelu(["ukruszyła mi się jedynka, jutro mam rozmowę", "jutro pasuje, byle dało się wcześniej niż rozmowa o 12"], { reply: `To jutro o ${wolnaJutro}, zdążymy przed rozmową o pracę o 12:10. Proszę wpisać imię i telefon poniżej.`, termin: jutro[0] }, { proponowane: [jutro[0]] });
+  sprawdz("godzina rozmowy o pracę to nie godzina wizyty", w.termin !== null && tenSam(w.termin, jutro[0]) && w.reply.includes("12:10") && w.prosba === null, w);
+}
 
 // Każda nieprawda wraca do modelu z powodem, a dobra odpowiedź nie kosztuje drugiego zapytania.
 sprawdz("zajęta godzina wraca do poprawki", zModelu(["boli"], { proponowane: [zajeta], reply: `Jutro mamy ${godzina(zajeta.start)}.`, notatka: { rodzaj: "bol" } }).bledy.some((b) => b.includes("Wolne tego dnia")));
@@ -473,6 +510,17 @@ const umow = async (termin: Termin) => {
   wpiszPole("telefon", "500 000 000");
 };
 
+// Cennik zaczyna rozmowę, a w trwającej już nic nie wysyła.
+odNowa();
+sprawdz("cennik działa przed rozmową", cennikZaczyna(pobierz()));
+zacznijOd(USLUGI.przeglad.zdanie);
+await doOdpowiedzi();
+sprawdz("cennik zaczyna rozmowę", pobierz().wiadomosci[0]?.content === USLUGI.przeglad.zdanie && zapytania.length === 1);
+zacznijOd(USLUGI.wypelnienie.zdanie);
+await doOdpowiedzi();
+sprawdz("druga usługa nie trafia do tej samej rozmowy", !cennikZaczyna(pobierz()) && zapytania.length === 1 && pobierz().wiadomosci.filter((w) => w.role === "user").length === 1, pobierz().wiadomosci);
+zapytania.length = 0;
+
 let godz = mieszczaca();
 await umow(godz);
 sprawdz("kliknięcie godziny nie pyta serwera", zapytania.length === 1 && tenSam(pobierz().termin, godz) && pobierz().wiadomosci.at(-1)?.role === "assistant", zapytania.length);
@@ -485,10 +533,16 @@ const [idWizyty, ileZapytan] = [wizyta()!.id, zapytania.length];
 sprawdz("po zapisie rozmowa jest zamknięta", zamknieta(pobierz()) && !godzinyDoKlikania(pobierz()) && !wyslij("a jeszcze jedno") && !karty(pobierz()).length);
 const poZapisie = JSON.stringify(pobierz());
 wybierzTermin(inna()); przeniesWizyte(); odwolajWizyte(); zostawWizyte(); umowWizyte(); potwierdzNumer("500 000 000");
+sprawdz("po zapisie cennik może zacząć następną rozmowę", cennikZaczyna(pobierz()));
 sprawdz("przypadkowe kliknięcia po zapisie nic nie robią", JSON.stringify(pobierz()) === poZapisie);
 zacznijZmiane("termin");
 let nowaGodzina = inna();
 wybierzTermin(nowaGodzina);
+{
+  const przed = JSON.stringify(pobierz());
+  zacznijOd(USLUGI.przeglad.zdanie);
+  sprawdz("cennik nie przerywa zmiany wizyty", JSON.stringify(pobierz()) === przed);
+}
 sprawdz("kliknięcie nowej godziny jeszcze nie przenosi", tenSam(pobierz().termin, nowaGodzina) && tenSam(wizyta()!.termin, godz) && godzinyDoKlikania(pobierz()));
 odwolajWizyte();
 zostawWizyte();

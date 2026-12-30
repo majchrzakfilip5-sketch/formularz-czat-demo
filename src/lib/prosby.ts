@@ -27,7 +27,7 @@ export function ulozProsbeOWczesniej({ notatka, granica, warunki, niz, teraz, pa
 }
 
 /** „Wcześniej nie dam rady” i „byłem wcześniej u kogoś innego” to nie prośba o wcześniejszą godzinę. */
-const NIE_O_TO = /nie (?:moge|dam rady|zdaze|pasuje|chce)\b.{0,20}wczesniej|wczesniej.{0,15}\bnie (?:moge|dam|zdaze|pasuj|chce)|(?:byl[ae]?m|mial[ae]?m|robil\w*|leczyl\w*|bolal\w*|juz) (?:\w+ )?wczesniej|wczesniej (?:byl|mial|robil|leczyl|bolal|nic)/;
+const NIE_O_TO = /wczesniej niz (?!o?\s*\d)|nie (?:moge|dam rady|zdaze|pasuje|chce)\b.{0,20}wczesniej|wczesniej.{0,15}\bnie (?:moge|dam|zdaze|pasuj|chce)|(?:byl[ae]?m|mial[ae]?m|robil\w*|leczyl\w*|bolal\w*|juz) (?:\w+ )?wczesniej|wczesniej (?:byl|mial|robil|leczyl|bolal|nic)/;
 const WCZESNIEJ = /\b(?:cos|jakos|troche|duzo|moze|mozna|sie|da|uda\w*|dalo\w*|przyjm\w*|przyjsc|macie|jest|bedzie|nic|termin\w*|godzin\w*|dzis|dzisiaj|jutro|a|i|to)\b.{0,20}\bwczesniej\b|\bwczesniej\b.{0,25}(?:sie|da|uda|mozna|macie|jest|przyjm|termin|godzin|\?)|^wczesniej\W*$|wczesniejsz\w+ (?:termin|godzin|por)|\b(?:anything|something|any|come|see me|slot) (?:\w+ )?earlier|\bearlier\?|раніше/;
 export const chceWczesniej = (tekst: string) => WCZESNIEJ.test(uprosc(tekst)) && !NIE_O_TO.test(uprosc(tekst));
 

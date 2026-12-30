@@ -9,6 +9,11 @@ export const FAKTY: { kiedy: RegExp; tekst: string }[] = [
   { kiedy: /\bfaktur|\bparagon|\brachun/, tekst: "Fakturę można dostać przy płatności." },
   { kiedy: /\bparking|\bzaparkow|\bautem\b/, tekst: "Parking dla pacjentów jest pod kliniką, bezpłatny." },
   { kiedy: /\bwind[aey]\b|\bschod|\bwozk|niepelnospraw/, tekst: "Klinika jest na parterze, wejście bez schodów." },
+  { kiedy: /\bznieczul/, tekst: "Leczymy w znieczuleniu, dentysta omawia je przed zabiegiem." },
+  { kiedy: /\bwybiela/, tekst: "Wybielanie robimy, cenę podaje dentysta na konsultacji." },
+  { kiedy: /\baparat|\bnakladk|\bortodon/, tekst: "Aparatów i nakładek nie zakładamy." },
+  { kiedy: /\brodo\b|\bkto (?:to )?(?:czyta|widzi)|\bmoje dane\b|danych osobowych/, tekst: "Rozmowę czyta AI i dentysta. Imię, telefon i e-mail nie trafiają do AI." },
+  { kiedy: /\brentgen|\brtg\b|przeswietl/, tekst: "Przyjmujemy też w ciąży, a zdjęcia rentgenowskie robimy wtedy tylko, gdy są konieczne." },
   { kiedy: /co (?:mam )?(?:zabrac|wziac|przyniesc)|\bprzygotowac sie/, tekst: "Na wizytę warto zabrać listę leków i zdjęcia zębów, jeśli są." },
 ];
 
