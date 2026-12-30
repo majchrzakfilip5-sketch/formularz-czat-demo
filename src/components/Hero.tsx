@@ -7,8 +7,8 @@ export function Hero() {
   return (
     <section className="relative -mt-16 overflow-clip pt-16 md:-mt-20 md:pt-20">
       <ZdjecieZeba />
-      <div className="szer pointer-events-none relative flex min-h-[max(46rem,calc(100svh-4rem-var(--pasek)))] flex-col md:min-h-[max(34rem,calc(100svh-5rem-var(--pasek)))] landscape:min-h-[max(34rem,calc(100svh-5rem-var(--pasek)))] landscape:justify-center landscape:pb-[7svh]">
-        <h1 className="-ml-[0.04em] pt-8 text-[clamp(2.9rem,6.3vw,8.5rem)] leading-[0.96] tracking-[-0.05em] portrait:md:pt-14 portrait:md:text-[5.5rem] landscape:pt-0">
+      <div className="szer pointer-events-none relative flex min-h-[max(46rem,calc(100svh-4rem-var(--pasek)))] flex-col md:min-h-[max(34rem,calc(100svh-5rem-var(--pasek)))] landscape:min-h-[max(34rem,calc(100svh-5rem-var(--pasek)))] landscape:justify-center landscape:pb-[15svh]">
+        <h1 className="-ml-[0.04em] pt-8 text-[clamp(2.9rem,5.5vw,7.5rem)] leading-[0.96] tracking-[-0.05em] portrait:md:pt-14 portrait:md:text-[5.5rem] landscape:pt-0">
           {WIERSZE.map((w, i) => (
             <span key={w} className="-mb-[0.2em] block overflow-clip pb-[0.2em]">
               <span className="block animate-linia" style={{ animationDelay: `${i * 90}ms` }}>

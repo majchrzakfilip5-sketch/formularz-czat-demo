@@ -48,7 +48,7 @@ function lusterko(c, promien, [odl, wysCelu, elewacja], trzonek) {
 const KAMERA_WIZYTY = [4.4, 0.70, 0.17, 0.31];
 /** Poziomy na komputer: ząb z prawej. Pionowy na telefon: ząb pod tekstem. */
 const KADRY = {
-  poziom: { prop: 9 / 16, uKam: [6.4, 0.13, 0.26, 0.142], uKadr: [0.76, -0.10, 5.6, 0.03], uZab: [0.85, 0.26, -2.6, 0], uSw: SWIATLA },
+  poziom: { prop: 9 / 16, uKam: [6.4, 0.13, 0.26, 0.154], uKadr: [0.76, 0.0, 5.6, 0.03], uZab: [0.85, 0.26, -2.6, 0], uSw: SWIATLA },
   pion: { prop: 16 / 9, uKam: [6.4, 0.13, 0.26, 0.235], uKadr: [0.02, -0.42, 5.6, 0.03], uZab: [0.85, 0.26, -2.6, 0], uSw: SWIATLA },
   wizyta: { prop: 8 / 7, uKam: KAMERA_WIZYTY, uKadr: [0, 0, 4.3, 0.022], uZab: [0.85, 0.26, -2.6, 0], uSw: SWIATLA, uLus: lusterko([0.08, 1.28, -0.06], 0.72, KAMERA_WIZYTY, [0.72, 0.62, 0.32]) },
 };
@@ -71,7 +71,7 @@ for (const kolor of ktore.split(',')) for (const kadr of kadry.split(',')) for (
   }
   const swiatla = [];
   for (let i = 0; i < 6; i++) {
-    const dane = await p.evaluate(([n, s]) => window.obraz(n, s), [i, szklo ? [0.5, 0.3] : [0.6, 0.4, 0.25]]);
+    const dane = await p.evaluate(([n, s]) => window.obraz(n, s), [i, szklo ? [0.5, 0.3] : [0.6, 0.4, 0.25, 0.18]]);
     swiatla.push(Buffer.from(dane, 'base64'));
   }
   const s = SKLAD[kolor], wy = kadr === 'pion' ? Math.round(+wynik * 0.5) : +wynik;

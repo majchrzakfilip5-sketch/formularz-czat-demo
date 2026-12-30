@@ -25,7 +25,7 @@ for (const kadr of ['poziom', 'pion']) for (const rodzaj of ['lewe', 'prawe', 's
     const plikWynik = join(cel, `${kadr}-${rodzaj}-${szer}.${rodzaj === 'szklo' ? 'webp' : 'jpg'}`);
     const w = await (rodzaj === 'szklo'
       ? o.webp({ quality: 94, alphaQuality: 90, effort: 6, smartSubsample: true, exact: true })
-      : o.jpeg({ quality: 93, chromaSubsampling: '4:4:4', mozjpeg: true })
+      : o.jpeg({ quality: 95, chromaSubsampling: '4:4:4', mozjpeg: true })
     ).toFile(plikWynik);
     return `${kadr}-${rodzaj}-${szer} ${Math.round(w.size / 1024)} KB`;
   })());

@@ -93,8 +93,8 @@ float korzen(vec3 p, float strona, float dl, float promien, float wygiecie) {
 // Korzenie szerokie przy szyjce: korona przechodzi w korzeń bez progu.
 float korzenie(vec3 p) {
   float m = korzen(p, -1.0, 1.30, 0.226, 1.0), r = korzen(p, 1.0, 1.25, 0.220, 0.82);
-  float t = elipsoida(p - vec3(0.0, -0.13, 0.0), vec3(0.405, 0.38, 0.385));
-  return smin(t, smin(m, r, 0.05), 0.15);
+  float t = elipsoida(p - vec3(0.0, -0.10, 0.0), vec3(0.395, 0.25, 0.370));
+  return smin(t, smin(m, r, 0.04), 0.12);
 }
 #ifdef LUSTERKO
 // Lusterko pokazuje koronę z góry, więc bruzdy muszą się wić jak w prawdziwym zębie, a nie krzyżować pod linijkę.
@@ -481,10 +481,13 @@ void sciezka(vec3 ro, vec3 rd) {
         // Środek jest jasny, a ku brzegom szkło chłodnie i ciemnieje. Bez tego ząb rozpływał się w tle.
         kontur = mix(vec3(0.10, 0.15, 0.19), vec3(0.62, 0.68, 0.73), smoothstep(0.0, 0.42, c));
         kontur = mix(kontur, vec3(1.0), smoothstep(0.30, 0.95, c));
+        kontur = mix(vec3(1.0), kontur, mix(0.25, 1.0, smoothstep(0.0, 0.06, doNerwu)));   // cień łuku nie kładzie się na nerwie
       }
       if (los() < max(F, 0.15)) { waga *= F / max(F, 0.15); rd = reflect(rd, n); ro = p + n * 0.002; lustro = true; continue; }
       waga *= kontur * (1.0 - F) / (1.0 - max(F, 0.15));
-      rd = refract(rd, n, 1.0 / 1.17); ro = p - n * 0.003; wSrodku = true; lustro = true;
+      // Wchodząc do szkła promień się nie załamuje. Na łuku między korzeniami łamał obraz nerwu w supeł.
+      if (odb > 0) rd = refract(rd, n, 1.0 / 1.17);
+      ro = p - n * 0.003; wSrodku = true; lustro = true;
       continue;
 #else
       vec3 o = doObiektu(p);

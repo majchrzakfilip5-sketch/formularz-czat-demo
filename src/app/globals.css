@@ -309,6 +309,8 @@
       grid-template-columns: minmax(0, min(38rem, 45vw)) minmax(0, 1fr);
       gap: 0 clamp(2rem, 5vw, 6rem);
       padding-bottom: 8rem;
+      /* Formularz i napis obok wjeżdżają razem na dół zdjęcia. */
+      margin-top: -11svh;
     }
     .umawianie-obok {
       display: grid;
