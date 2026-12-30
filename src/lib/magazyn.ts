@@ -310,10 +310,14 @@ export function wyslij(tekst: string): boolean {
   return true;
 }
 
-/** Pozycja z cennika to też wiadomość do asystenta, ta sama kliknięta dwa razy pod rząd liczy się raz. */
+/** Cennik zaczyna rozmowę, ale nie dopisuje się do trwającej. Po zapisaniu wizyty można z niego zacząć następną. */
+export const cennikZaczyna = (s: Stan) => !czyRozmowa(s) || (s.umowiona !== null && s.zmiana === null);
+
+/** Pozycja z cennika jest pierwszą wiadomością nowej rozmowy. */
 export function zacznijOd(tekst: string) {
-  if (zamknieta(pobierz())) odNowa();
-  if (pobierz().wiadomosci.findLast((w) => w.role === "user")?.content !== tekst) wyslij(tekst);
+  if (!cennikZaczyna(pobierz())) return;
+  if (czyRozmowa(pobierz())) odNowa();
+  wyslij(tekst);
 }
 
 export const sprobujPonownie = () => void zapytaj();
