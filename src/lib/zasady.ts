@@ -10,7 +10,7 @@ import {
   PUSTA_NOTATKA, scalNotatke, type Granica, type Notatka, type OdpowiedzApi, type Pilnosc, type Rozumienie, type SzkicProsby, type Zapytanie,
 } from "./schemat.ts";
 import { wyciek } from "./straz.ts";
-import { pytaDrugiRaz, stanZeba } from "./pytania.ts";
+import { pytaDrugiRaz, pytanieOSprawe, sprzecznosc, stanZeba } from "./pytania.ts";
 import { naZdania, TEKSTY } from "./teksty.ts";
 import { KWOTY, minutyWizyty } from "./uslugi.ts";
 
@@ -326,6 +326,7 @@ export function bledyOdpowiedzi(r: Rozumienie, dane: Zapytanie, teraz: Termin): 
       ...tresc.flatMap((z) => { const w = niebyZajeta(z, wolne, teraz.dzien); return w ? [`${naKtory(w)} jest wolne, nawet jeśli pacjent twierdzi inaczej`] : []; }),
       ...(wpisana && ![...r.proponowane, r.termin].some((g) => tenSam(g, wpisana)) ? [`${naKtory(wpisana)} jest wolne i pacjent właśnie wybrał tę godzinę`] : []),
       ...(!KILKA_OSOB.test(uprosc(odPacjenta.join(" "))) && tresc.some((z) => pytaDrugiRaz(z, dane.notatka.zab, odPacjenta.at(-1) ?? "")) ? [`pacjent już to powiedział. ${stanZeba(null, dane.notatka.zab, odPacjenta.at(-1) ?? "")}`] : []),
+      ...(r.ruch === "rozmowa" && !KILKA_OSOB.test(uprosc(odPacjenta.join(" "))) && sprzecznosc(odPacjenta.at(-1) ?? "") && !pytanieOSprawe(r.reply) ? [stanZeba(null, null, odPacjenta.at(-1) ?? "")!] : []),
       ...(pytaOWybrana(r, dane, tresc, teraz) ? [`pacjent wybrał już ${naKtory(dane.termin!)}, więc nie pytaj, czy ta godzina pasuje. Wytłumacz samo pytanie, którego nie zrozumiał, albo poproś o imię i telefon w polach poniżej`] : []),
       ...(r.ruch === "odwolaj" && !dane.umowiona && (dane.termin || dane.proponowane.length) ? ['w tej rozmowie nic nie jest jeszcze zapisane, więc nie ma czego odwoływać. Pacjent zmienia tylko godzinę, ruch "rozmowa"'] : []),
       ...(r.jezyk === "pl" && tresc.some((z) => zgadujePlec(z, odPacjenta)) ? [{ on: "pacjent pisze o sobie jak mężczyzna, więc Pan, nie Pani", ona: "pacjentka pisze o sobie jak kobieta, więc Pani, nie Pan" }[String(plecPacjenta(odPacjenta.join(" ")))] ?? "nie wiadomo, czy pacjent to kobieta, czy mężczyzna, więc napisz bez Pan i Pani (i bez Państwo), na przykład \"można\", \"proszę\", \"czy pasuje\""] : []),

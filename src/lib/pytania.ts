@@ -45,19 +45,30 @@ const W_ZDANIU = {
   szczeka: /\bgor(?:a|y|ze|e|n\w*)\b|\bdol(?:e|u|n\w*)?\b/,
   strona: /\bpraw(?:a|y|o|ej|ym|ego|a strona)\b|\blew(?:a|y|o|ej|ym|ego)\b/,
 };
+/** „Dolna górna prawa”: słowa padły oba, a ząb jest jeden. „Górna i dolna” albo „nie górna, tylko dolna” to co innego. */
+const WYJASNIA = /\b(?:i|oraz|jednak|tylko|nie|znaczy|czy|raczej|ob(?:a|ie|u))\b/;
+export function sprzecznosc(tekst: string): "góra czy dół" | "prawa czy lewa" | null {
+  const t = uprosc(tekst);
+  if (WYJASNIA.test(t)) return null;
+  if (/\bgorn\w*|\bgora\b|\bgorze\b/.test(t) && /\bdoln\w*|\bdol(?:e|u)?\b/.test(t)) return "góra czy dół";
+  return /\bpraw(?:a|y|o|ej|ym)\b/.test(t) && /\blew(?:a|y|o|ej|ym)\b/.test(t) ? "prawa czy lewa" : null;
+}
 type OZebie = { ktory: boolean; szczeka: boolean; strona: boolean };
 
 /** Co już wiadomo o zębie: z notatki i z ostatniej wiadomości, której model jeszcze do notatki nie wpisał. */
 export function wiadomoOZebie(zab: string | null, ostatnia: string): OZebie {
   const [z, o] = [uprosc(zab ?? ""), uprosc(ostatnia)];
   const jest = (wNotatce: RegExp, wZdaniu: RegExp) => wNotatce.test(z) || wZdaniu.test(o);
-  return { ktory: jest(KTORY, W_ZDANIU.ktory), szczeka: jest(SZCZEKA, W_ZDANIU.szczeka), strona: jest(STRONA, W_ZDANIU.strona) };
+  const spor = sprzecznosc(ostatnia);
+  return { ktory: jest(KTORY, W_ZDANIU.ktory), szczeka: spor !== "góra czy dół" && jest(SZCZEKA, W_ZDANIU.szczeka), strona: spor !== "prawa czy lewa" && jest(STRONA, W_ZDANIU.strona) };
 }
 
 /** Podpowiedź dla modelu, żeby nie pytał drugi raz o to samo. Null, gdy o zębie nic jeszcze nie wiadomo. */
 export function stanZeba(rodzaj: Rodzaj | null, zab: string | null, ostatnia: string): string | null {
   const w = wiadomoOZebie(zab, ostatnia);
   if ((rodzaj && !O_ZAB.includes(rodzaj)) || !Object.values(w).some(Boolean)) return null;
+  const spor = sprzecznosc(ostatnia);
+  if (spor) return `Ząb: pacjent podał naraz dwa sprzeczne miejsca. Nie zgaduj, zapytaj krótko: ${spor}?`;
   if (w.ktory && w.szczeka && w.strona) return "Ząb: wiadomo już wszystko. Nie pytaj o niego więcej, przejdź do godzin albo do danych.";
   const brakuje = [!w.ktory && "bardziej z przodu czy z tyłu", !w.szczeka && "góra czy dół", !w.strona && "po której stronie"].filter(Boolean);
   const jest = [w.ktory && "który", w.szczeka && "góra czy dół", w.strona && "strona"].filter(Boolean);

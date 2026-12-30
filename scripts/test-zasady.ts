@@ -17,7 +17,7 @@ import { LIMIT_WIADOMOSCI, OKNO_MODELU, notatkaSchema, odpowiedzApiSchema, PUSTA
 import { probaWyciagniecia, wyciek } from "../src/lib/straz.ts";
 import { bezProsbyODane, naZdania, TEKSTY } from "../src/lib/teksty.ts";
 import { RODZAJE, USLUGI } from "../src/lib/uslugi.ts";
-import { coDopytac, czegoBrakuje, nieRozumie, pytaDrugiRaz, pytanieOSprawe, stanZeba } from "../src/lib/pytania.ts";
+import { coDopytac, czegoBrakuje, nieRozumie, pytaDrugiRaz, pytanieOSprawe, sprzecznosc, stanZeba } from "../src/lib/pytania.ts";
 import { bezMyslnikow, bezNiewiadomych, bledyOdpowiedzi, coNieTak, potrzebaPierwszejPomocy, przedawkowanie, zastosujZasady } from "../src/lib/zasady.ts";
 import { oZmiane } from "../src/lib/zmiana.ts";
 import { losowyPacjent, ZMYSLENI, zmyslonyEmail } from "../src/lib/zmysleni.ts";
@@ -537,6 +537,15 @@ for (const x of ["szóstka", "nie wiem", "z tyłu", "dolna lewa", "ok", "co mam 
   sprawdz("pacjent sam pyta o godzinę", !zGodzina(`Jutro o ${h} pasuje?`, `to o ${h}?`));
 }
 sprawdz("data w karcie mówi, że to jutro", opisZBliska({ dzien: "2026-12-31", start: 480 }, "2026-12-30") === "jutro, czwartek, 31 grudnia, 8:00", opisZBliska({ dzien: "2026-12-31", start: 480 }, "2026-12-30"));
+
+// „Dolna górna prawa”: dentysta nie może dostać zgadywanki.
+for (const [x, co] of [["no dolna górna prawa", "góra czy dół"], ["gorna prawa lewa", "prawa czy lewa"], ["górna i dolna", null], ["nie górna tylko dolna", null], ["dolna jednak górna", null], ["dolna prawa", null], ["gorzej boli po prawej", null]] as const)
+  sprawdz(`sprzeczne miejsce: ${x}`, sprzecznosc(x) === co, sprzecznosc(x));
+{
+  const o = (reply: string) => zModelu(["szostka", "no dolna górna prawa"], { reply, termin: jutro[0] }, { termin: jutro[0] }).bledy;
+  sprawdz("sprzeczność bez dopytania wraca do modelu", o("Dobrze. Proszę wpisać imię i telefon w polach poniżej.").some((b) => b.includes("Nie zgaduj")), o("Dobrze. Proszę wpisać imię i telefon w polach poniżej."));
+  sprawdz("dopytanie o sprzeczność jest dobre", o("To górna czy dolna?").length === 0, o("To górna czy dolna?"));
+}
 
 // Co już wiadomo o zębie: o to nie wolno pytać drugi raz.
 for (const [zab, ostatnia, zdanie, tak] of [
