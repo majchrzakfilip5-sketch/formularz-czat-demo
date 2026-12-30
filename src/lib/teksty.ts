@@ -101,7 +101,7 @@ export const TEKSTY: Record<Jezyk, Teksty> = {
     chce: (t) => `Pasuje mi ${opisTerminu(t)}`,
     wybrano: (t) => `To ${kiedyDokladnie(t)}. Proszę wpisać imię i telefon poniżej.`,
     najpierwPytanie: (t, pytanie) => `To ${kiedyDokladnie(t)}. Przed zapisem jeszcze krótkie pytanie. ${pytanie}`,
-    pytania: { sprawa: "Boli coś czy to raczej przegląd?", bolacyZab: "Który ząb boli i czy coś spuchło?", zab: "Który to ząb, na przykład jedynka albo szóstka?", ktory: "A bardziej z przodu czy z tyłu?",
+    pytania: { sprawa: "Boli coś czy to raczej przegląd?", bolacyZab: "Który ząb boli i czy coś spuchło?", zab: "Który to ząb?", ktory: "A bardziej z przodu czy z tyłu?",
       szczeka: "Na górze czy na dole?", strona: "Po której stronie, lewej czy prawej?",
       miejsce: (nazwa) => (nazwa ? `Która ${nazwa}: górna czy dolna, lewa czy prawa?` : "Na górze czy na dole i po której stronie?"),
     },

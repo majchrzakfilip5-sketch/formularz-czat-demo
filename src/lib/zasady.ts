@@ -10,6 +10,7 @@ import {
   PUSTA_NOTATKA, scalNotatke, type Granica, type Notatka, type OdpowiedzApi, type Pilnosc, type Rozumienie, type SzkicProsby, type Zapytanie,
 } from "./schemat.ts";
 import { wyciek } from "./straz.ts";
+import { pytaDrugiRaz, stanZeba } from "./pytania.ts";
 import { naZdania, TEKSTY } from "./teksty.ts";
 import { KWOTY, minutyWizyty } from "./uslugi.ts";
 
@@ -275,7 +276,9 @@ function zbierz(r: Rozumienie, dane: Zapytanie, teraz: Termin) {
   return { odPacjenta, nowa, notatka, granica, warunki, minuty, wolne, zajete, wolna, znane };
 }
 
-const zdania = (reply: string) => naZdania(bezMyslnikow(reply)).map((z) => z.trim()).filter(Boolean);
+/** „Który to ząb, na przykład z przodu czy z tyłu?” to dwa sklejone pytania. Zostaje samo pierwsze. */
+const bezPrzykladu = (reply: string) => reply.replace(/(któr\p{L}+(?: to)?(?: \p{L}+)? ząb[^,.?]*), (?:na przykład|np\.)[^?]*\?/giu, "$1?");
+const zdania = (reply: string) => naZdania(bezPrzykladu(bezMyslnikow(reply))).map((z) => z.trim()).filter(Boolean);
 /** Pole na e-mail pojawia się tylko przy pytaniu do dentysty. Bez niego „proszę wpisać poniżej” prowadzi donikąd. */
 const oPoluEmail = (z: string) => /e-?mail/i.test(z) && /poni[żz]ej|\bpol(?:u|e|a)\b|below|нижче/iu.test(z);
 const jestOtwarta = (dane: Zapytanie) => dane.prosby.some((p) => p.stan === "szkic" || p.stan === "czeka");
@@ -298,6 +301,17 @@ function niebyZajeta(zdanie: string, wolne: Termin[], dzis: string): Termin | nu
 }
 
 /** Nieprawda w odpowiedzi modelu, z powodem, żeby mógł ją sam poprawić. Pusta lista oznacza, że wszystko się zgadza. */
+const KILKA_OSOB = /\b(?:maz|mezowi|zon[aeiy]|syn\w*|cork\w*|brat\w*|siostr\w*|dziec\w*|mam[aeiy]|tat[aeyo]|oboje|drugi zab|dwa zeby)\b/;
+
+/** „Jutro o 8:00 pasuje?”, chociaż pacjent wybrał ją przed chwilą. Gdy sam o nią pyta, można odpowiedzieć pytaniem. */
+function pytaOWybrana(r: Rozumienie, { termin, messages }: Zapytanie, tresc: string[], teraz: Termin): boolean {
+  if (!termin || (r.termin && !tenSam(r.termin, termin)) || godzinyWTekscie(messages.at(-1)?.content ?? "").length) return false;
+  return tresc.some((z) => {
+    const [godziny, dni] = [godzinyWTekscie(z), dniWZdaniu(z, teraz.dzien)];
+    return z.endsWith("?") && /pasuj|może być|odpowiada|przyjecha|works?\b/i.test(z) && godziny.length === 1 && godziny[0] === termin.start && (!dni || dni(termin.dzien));
+  });
+}
+
 export function bledyOdpowiedzi(r: Rozumienie, dane: Zapytanie, teraz: Termin): string[] {
   if (r.ruch === "alarm" || przedawkowanie(ostatniaPacjenta(dane))) return [];
   const { odPacjenta, minuty, wolne, wolna, znane } = zbierz(r, dane, teraz);
@@ -311,6 +325,8 @@ export function bledyOdpowiedzi(r: Rozumienie, dane: Zapytanie, teraz: Termin): 
       ...(r.ruch !== "zapytaj_dentyste" && !jestOtwarta(dane) && tresc.some(oPoluEmail) ? ['pole na e-mail pojawia się tylko przy ruchu "zapytaj_dentyste"'] : []),
       ...tresc.flatMap((z) => { const w = niebyZajeta(z, wolne, teraz.dzien); return w ? [`${naKtory(w)} jest wolne, nawet jeśli pacjent twierdzi inaczej`] : []; }),
       ...(wpisana && ![...r.proponowane, r.termin].some((g) => tenSam(g, wpisana)) ? [`${naKtory(wpisana)} jest wolne i pacjent właśnie wybrał tę godzinę`] : []),
+      ...(!KILKA_OSOB.test(uprosc(odPacjenta.join(" "))) && tresc.some((z) => pytaDrugiRaz(z, dane.notatka.zab, odPacjenta.at(-1) ?? "")) ? [`pacjent już to powiedział. ${stanZeba(null, dane.notatka.zab, odPacjenta.at(-1) ?? "")}`] : []),
+      ...(pytaOWybrana(r, dane, tresc, teraz) ? [`pacjent wybrał już ${naKtory(dane.termin!)}, więc nie pytaj, czy ta godzina pasuje. Wytłumacz samo pytanie, którego nie zrozumiał, albo poproś o imię i telefon w polach poniżej`] : []),
       ...(r.ruch === "odwolaj" && !dane.umowiona && (dane.termin || dane.proponowane.length) ? ['w tej rozmowie nic nie jest jeszcze zapisane, więc nie ma czego odwoływać. Pacjent zmienia tylko godzinę, ruch "rozmowa"'] : []),
       ...(r.jezyk === "pl" && tresc.some((z) => zgadujePlec(z, odPacjenta)) ? [{ on: "pacjent pisze o sobie jak mężczyzna, więc Pan, nie Pani", ona: "pacjentka pisze o sobie jak kobieta, więc Pani, nie Pan" }[String(plecPacjenta(odPacjenta.join(" ")))] ?? "nie wiadomo, czy pacjent to kobieta, czy mężczyzna, więc napisz bez Pan i Pani (i bez Państwo), na przykład \"można\", \"proszę\", \"czy pasuje\""] : []),
     ]),

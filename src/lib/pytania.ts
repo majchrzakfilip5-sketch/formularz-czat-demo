@@ -7,12 +7,16 @@ import type { Rodzaj } from "./uslugi.ts";
 const O_TERMIN =
   /\d{1,2}[:.]\d{2}|moze byc|\bjutro\b|pojutrze|\bto ktora\b|dotrze|dojecha|\bzapytac dentyst|(?<!\bod )\bkiedy\b(?!.*\bbol)|\b(?:poniedzial|wtor|srod[aey]|czwart(?:ek|ku)|piat(?:ek|ku)|sobot)|pasuj|pasow|odpowiad|wygodn|\bwol[ai]|termin|godzin|\bpor[aey]\b|dzien\b|umow|umaw|przeloz|odwola|dopisa|pomoc\b|da(?: pan\w*)? rade|\brano\b.*\bczy\b|po poludniu|\b(?:works?|suits?|time|hour|book|prefer|convenient|anything else)\b|підход|зручн|годин|\bчас\b|запис/u;
 
-/** „Proszę powiedzieć, czy rusza się ząb” to też pytanie, tylko bez znaku zapytania. */
-const PROSI = /^(?:prosze|trzeba|wystarczy) (?:jeszcze |tylko )*(?:powiedziec|napisac|podac|wpisac|doprecyzowac)\b.*\b(?:czy|ktor\w*|gdzie|co)\b/;
+/** „Proszę powiedzieć, czy rusza się ząb” i „Chodzi o to, który ząb boli” to też pytania, tylko bez znaku zapytania. */
+const PROSI = /^(?:(?:prosze|trzeba|wystarczy) (?:jeszcze |tylko )*(?:powiedziec|napisac|podac|wpisac|doprecyzowac)|(?:chodzi|pytam|pytamy) o)\b.*\b(?:czy|ktor\w*|gdzie|co)\b/;
 
 /** Pytanie o zdrowie albo ząb, które jeszcze czeka na odpowiedź pacjenta. */
 export const pytanieOSprawe = (reply: string): string | null =>
   naZdania(reply).findLast((z) => (z.endsWith("?") || PROSI.test(uprosc(z))) && !O_TERMIN.test(uprosc(z))) ?? null;
+
+/** „Co?”, „z jakich?”, „w sensie?”: pacjent nie odpowiedział, tylko nie zrozumiał pytania. */
+export const nieRozumie = (tekst: string) =>
+  /^\W*(?:(?:ale |no |ze |a )?(?:co|czego|jak to|ze co|hm+|he+|w sensie|czyli|(?:z |o )?(?:jaki|ktor)\w*|o co (?:ci |panu |pani )?chodzi)(?: \w+){0,2}\W*)?$|\bnie (?:rozumiem|kumam|czaje)\b|\bo co chodzi\b|^\W*(?:what|huh|which one)\W*$/.test(uprosc(tekst).trim());
 
 /** Przy tych wizytach dentysta musi wiedzieć, o który ząb chodzi. */
 const O_ZAB: Rodzaj[] = ["bol", "wypelnienie", "kanalowe", "bonding", "licowka", "implant"];
@@ -35,6 +39,38 @@ function oMiejsce(zab: string, t: Teksty): string | null {
   return strona ? t.pytania.szczeka : t.pytania.miejsce(zab.match(NAZWA)?.[0].toLowerCase() ?? null);
 }
 
+/** W zwykłym zdaniu „tylko”, „gorzej”, „dolega” i „prawie” nie mówią nic o miejscu, więc słowa muszą być całe. */
+const W_ZDANIU = {
+  ktory: /jedynk|dwojk|trojk|czwork|piatk[aeio]|szostk|siodemk|osemk|\bz? ?przod(?:u|zie)?\b|\bprzedni|\btyl(?:u|n\w*)?\b|\bkiel\b|\bkla\b/,
+  szczeka: /\bgor(?:a|y|ze|e|n\w*)\b|\bdol(?:e|u|n\w*)?\b/,
+  strona: /\bpraw(?:a|y|o|ej|ym|ego|a strona)\b|\blew(?:a|y|o|ej|ym|ego)\b/,
+};
+type OZebie = { ktory: boolean; szczeka: boolean; strona: boolean };
+
+/** Co już wiadomo o zębie: z notatki i z ostatniej wiadomości, której model jeszcze do notatki nie wpisał. */
+export function wiadomoOZebie(zab: string | null, ostatnia: string): OZebie {
+  const [z, o] = [uprosc(zab ?? ""), uprosc(ostatnia)];
+  const jest = (wNotatce: RegExp, wZdaniu: RegExp) => wNotatce.test(z) || wZdaniu.test(o);
+  return { ktory: jest(KTORY, W_ZDANIU.ktory), szczeka: jest(SZCZEKA, W_ZDANIU.szczeka), strona: jest(STRONA, W_ZDANIU.strona) };
+}
+
+/** Podpowiedź dla modelu, żeby nie pytał drugi raz o to samo. Null, gdy o zębie nic jeszcze nie wiadomo. */
+export function stanZeba(rodzaj: Rodzaj | null, zab: string | null, ostatnia: string): string | null {
+  const w = wiadomoOZebie(zab, ostatnia);
+  if ((rodzaj && !O_ZAB.includes(rodzaj)) || !Object.values(w).some(Boolean)) return null;
+  if (w.ktory && w.szczeka && w.strona) return "Ząb: wiadomo już wszystko. Nie pytaj o niego więcej, przejdź do godzin albo do danych.";
+  const brakuje = [!w.ktory && "bardziej z przodu czy z tyłu", !w.szczeka && "góra czy dół", !w.strona && "po której stronie"].filter(Boolean);
+  const jest = [w.ktory && "który", w.szczeka && "góra czy dół", w.strona && "strona"].filter(Boolean);
+  return `Ząb: wiadomo już ${jest.join(" i ")}, o to nie pytaj. Nie wiadomo: ${brakuje.join(" i ")}.`;
+}
+
+/** Pytanie o to, co pacjent już powiedział. Przy kilku osobach drugi ząb to nowa sprawa. */
+export function pytaDrugiRaz(zdanie: string, zab: string | null, ostatnia: string): boolean {
+  if (!zdanie.endsWith("?") || nieRozumie(ostatnia)) return false;
+  const [z, w] = [uprosc(zdanie), wiadomoOZebie(zab, ostatnia)];
+  return (w.ktory && /przod\w* (?:czy|albo|lub) (?:bardziej )?(?:z )?tyl/.test(z)) || (w.szczeka && /\bgor\w*,? (?:czy|albo|lub) (?:na )?(?:dol|w dol)/.test(z)) || (w.strona && /po ktorej stronie|\bpraw\w* (?:czy|albo|lub) (?:po )?lew|\blew\w* (?:czy|albo|lub) (?:po )?praw/.test(z));
+}
+
 function brakujace({ rodzaj, zab, opis, coSieStalo }: Notatka, t: Teksty): string | null {
   if (!rodzaj && !opis && !coSieStalo) return t.pytania.sprawa;
   if (!rodzaj || !O_ZAB.includes(rodzaj)) return null;
@@ -43,6 +79,7 @@ function brakujace({ rodzaj, zab, opis, coSieStalo }: Notatka, t: Teksty): strin
 }
 
 const NIE_WIE = /\bnwm\b|\bniewiem\b|\bskad (?:ja )?mam wiedziec|\b(?:ch\wj|cholera|kto|bog) (?:go |to )?wie\b|\bnie (?:wiem|pamietam|mam pojecia|jestem pew|umiem|potrafie)|(?:trudno|ciezko) powiedziec|not sure|don.?t (?:know|remember)|no idea|не знаю|не пам/;
+export const powiedzialNieWiem = (tekst: string) => NIE_WIE.test(uprosc(tekst));
 /** Kto na pytanie o ząb odpowiedział „nie wiem”, tego już o niego nie pytamy. */
 const nieWie = (wiadomosci: WpisRozmowy[]) =>
   wiadomosci.some((w, i) => (w.role === "user" || w.role === "prywatne") && NIE_WIE.test(uprosc(w.content)) && wiadomosci[i - 1]?.role === "assistant" && pytanieOSprawe(wiadomosci[i - 1].content) !== null);

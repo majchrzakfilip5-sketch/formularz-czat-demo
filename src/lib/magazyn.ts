@@ -5,7 +5,7 @@ import { z } from "zod";
 import { BEZ_WARUNKOW, najblizszaWolna, opisTerminu, tenSam, terazWWarszawie, wGodzinach, type Termin } from "./kalendarz.ts";
 import { odczytajDane, toAdres, toTelefon } from "./kontakt.ts";
 import { otwarte } from "./prosby.ts";
-import { coDopytac, czegoBrakuje, pytanieOSprawe } from "./pytania.ts";
+import { coDopytac, czegoBrakuje, nieRozumie, powiedzialNieWiem, pytanieOSprawe } from "./pytania.ts";
 import { przedzialWizyty, ulozTerminarz } from "./przyklady.ts";
 import {
   granicaSchema, LIMIT_WIADOMOSCI, LIMIT_ZNAKOW, notatkaSchema, odpowiedzApiSchema, pilnoscSchema, prosbaSchema, PUSTA_NOTATKA, terminSchema,
@@ -203,11 +203,14 @@ const moznaDopytac = (s: Stan) => !s.umowiona && s.dopytanie !== "po" && ileOdPa
 /**
  * Godzina jest wybrana, ale asystent jeszcze o coś pyta: karta z danymi czeka na odpowiedź. Jego słów kod nie zmienia.
  * Gdy odpowiedź nic o zębie nie wniosła albo wiadomo już wszystko, karta się pokazuje, bo pytanie nie blokuje wizyty.
+ * „Co?” to jeszcze nie odpowiedź, a po „nie wiem” asystent może zadać prostsze pytanie. Wtedy karta czeka dalej.
  */
 function czyDopytuje(s: Stan, o: OdpowiedzApi): Stan["dopytanie"] {
   const wTrakcie = s.dopytanie === "trwa";
+  const ostatnia = s.wiadomosci.findLast((w) => w.role === "user")?.content ?? "";
+  const inne = pytanieOSprawe(o.reply) !== pytanieOSprawe(s.wiadomosci.findLast((w) => w.role === "assistant")?.content ?? "");
   const pyta = o.termin !== null && moznaDopytac(s) && pytanieOSprawe(o.reply) !== null && !/poni[żz]ej|below|нижче/iu.test(o.reply);
-  if (pyta && (wTrakcie ? o.notatka.zab !== s.notatka.zab && czegoBrakuje(s.wiadomosci, o.notatka, TEKSTY[o.jezyk]) : !s.termin)) return "trwa";
+  if (pyta && (wTrakcie ? nieRozumie(ostatnia) || (inne && powiedzialNieWiem(ostatnia)) || (o.notatka.zab !== s.notatka.zab && czegoBrakuje([], o.notatka, TEKSTY[o.jezyk])) : !s.termin)) return "trwa";
   return wTrakcie ? "po" : s.dopytanie;
 }
 

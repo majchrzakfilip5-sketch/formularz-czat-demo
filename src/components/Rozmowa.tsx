@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
-import { opisTerminu } from "@/lib/kalendarz";
+import { opisTerminu, opisZBliska, terazWWarszawie } from "@/lib/kalendarz";
 import { toTelefon } from "@/lib/kontakt";
 import {
   czekaNaOdpowiedz, czyRozmowa, ileOdPacjenta, karty, maDane, mojaWizyta, nieMamWizyty, odNowa, odwolajWizyte, pobierz, potwierdzNumer, przeniesWizyte,
@@ -405,7 +405,7 @@ function KartaKontaktu() {
         )
       }
     >
-      <h3 className="czat-karta-tytul">{termin && zWielkiej(opisTerminu(termin))}</h3>
+      <h3 className="czat-karta-tytul">{termin && zWielkiej(opisZBliska(termin, terazWWarszawie().dzien))}</h3>
       {wpisuje ? (
         <>
           <div className="mt-3 grid gap-2.5 sm:grid-cols-2">

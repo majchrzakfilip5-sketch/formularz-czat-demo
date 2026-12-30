@@ -36,6 +36,8 @@ export const dzienMiesiaca = (dzien: string) =>
   data(dzien).toLocaleDateString("pl-PL", { day: "numeric", month: "long", timeZone: "UTC" });
 export const nazwaDnia = (dzien: string) => DNI[dzienTygodnia(dzien)];
 export const skrotDnia = (dzien: string) => DNI_KROTKO[dzienTygodnia(dzien)];
+/** „Jutro, czwartek, 31 grudnia, 8:00”: na czacie pada „jutro”, więc pacjent ma widzieć, że to ten sam dzień. */
+export const opisZBliska = (t: Termin, dzis: string) => `${t.dzien === dzis ? "dziś, " : t.dzien === dodajDni(dzis, 1) ? "jutro, " : ""}${opisTerminu(t)}`;
 export const opisTerminu = (t: Termin) => `${nazwaDnia(t.dzien)}, ${dzienMiesiaca(t.dzien)}, ${godzina(t.start)}`;
 export const tenSam = (a: Termin | null, b: Termin | null) =>
   a !== null && b !== null && a.dzien === b.dzien && a.start === b.start;

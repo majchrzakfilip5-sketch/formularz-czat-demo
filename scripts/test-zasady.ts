@@ -1,7 +1,7 @@
 /** Sprawdza, czego pilnuje kod wokół asystenta: fakty, dane pacjenta, poufność i rozmowę bez AI. Nie potrzebuje sieci. */
 import { odpowiedzAi, odpowiedzBezAi } from "../src/lib/asystent.ts";
 import { bezZakazanych } from "../src/lib/bez-zapisu.ts";
-import { BEZ_WARUNKOW, dodajDni, dzienMiesiaca, dzienTygodnia, godzina, nazwaDnia, spelnia, tenSam, type Termin } from "../src/lib/kalendarz.ts";
+import { BEZ_WARUNKOW, dodajDni, dzienMiesiaca, dzienTygodnia, godzina, nazwaDnia, opisZBliska, spelnia, tenSam, type Termin } from "../src/lib/kalendarz.ts";
 import { odczytajDane, toAdres, toTelefon } from "../src/lib/kontakt.ts";
 import { wolnoZapytacAi } from "../src/lib/limit.ts";
 import {
@@ -17,7 +17,7 @@ import { LIMIT_WIADOMOSCI, OKNO_MODELU, notatkaSchema, odpowiedzApiSchema, PUSTA
 import { probaWyciagniecia, wyciek } from "../src/lib/straz.ts";
 import { bezProsbyODane, naZdania, TEKSTY } from "../src/lib/teksty.ts";
 import { RODZAJE, USLUGI } from "../src/lib/uslugi.ts";
-import { coDopytac, czegoBrakuje, pytanieOSprawe } from "../src/lib/pytania.ts";
+import { coDopytac, czegoBrakuje, nieRozumie, pytaDrugiRaz, pytanieOSprawe, stanZeba } from "../src/lib/pytania.ts";
 import { bezMyslnikow, bezNiewiadomych, bledyOdpowiedzi, coNieTak, potrzebaPierwszejPomocy, przedawkowanie, zastosujZasady } from "../src/lib/zasady.ts";
 import { oZmiane } from "../src/lib/zmiana.ts";
 import { losowyPacjent, ZMYSLENI, zmyslonyEmail } from "../src/lib/zmysleni.ts";
@@ -509,6 +509,46 @@ const umow = async (termin: Termin) => {
   wpiszPole("imie", "Ola");
   wpiszPole("telefon", "500 000 000");
 };
+
+// „Co?” po pytaniu o ząb: karta czeka dalej, a wybranej godziny nikt nie potwierdza drugi raz.
+{
+  const g = naZywo().wolne[0], BEZ_ZEBA = { ...PUSTA_NOTATKA, rodzaj: "bol" as const, opis: "Silny ból zęba." };
+  odNowa();
+  await napisz("boli mnie zab bardzo", { reply: "Jutro o 8:00 jest wolne. Pasuje?", notatka: BEZ_ZEBA, proponowane: [g] });
+  await napisz("tak", { reply: "Dobrze, jutro o 8:00. Który to ząb?", notatka: BEZ_ZEBA, termin: g });
+  sprawdz("pytanie o ząb wstrzymuje kartę z danymi", !karty(pobierz()).includes("kontakt"));
+  await napisz("co", { reply: "Chodzi o ząb, który boli. Jest z przodu czy z tyłu?", notatka: BEZ_ZEBA, termin: g });
+  sprawdz("„co” to nie odpowiedź, karta dalej czeka", !karty(pobierz()).includes("kontakt") && czekaNaOdpowiedz(pobierz()));
+  await napisz("nie wiem", { reply: "Bardziej z przodu czy z tyłu?", notatka: BEZ_ZEBA, termin: g });
+  sprawdz("po „nie wiem” prostsze pytanie, karta czeka", !karty(pobierz()).includes("kontakt"));
+  await napisz("tyl", { reply: "Góra czy dół i po której stronie?", notatka: { ...BEZ_ZEBA, zab: "z tyłu" }, termin: g });
+  sprawdz("następne pytanie o ząb, karta czeka", !karty(pobierz()).includes("kontakt"));
+  await napisz("nie wiem", { reply: "Nie szkodzi. Proszę wpisać imię i telefon poniżej.", notatka: BEZ_ZEBA, termin: g });
+  sprawdz("po „nie wiem” karta się pokazuje", karty(pobierz()).includes("kontakt"));
+  zapytania.length = 0;
+}
+for (const x of ["co", "co?", "?", "??", "z jakich", "jak to", "o co chodzi", "nie rozumiem", "w sensie?", "który ząb"]) sprawdz(`nie zrozumiał: ${x}`, nieRozumie(x));
+for (const x of ["szóstka", "nie wiem", "z tyłu", "dolna lewa", "ok", "co mam powiedzieć dentyście jak przyjdę jutro", "czwórka", "ten co był leczony"]) sprawdz(`to odpowiedź: ${x}`, !nieRozumie(x));
+{
+  const zGodzina = (reply: string, pisze = "co", g = jutro[0]) => zModelu(["boli mnie zab", pisze], { reply, termin: jutro[0] }, { termin: g }).bledy.some((b) => b.includes("wybrał już"));
+  const h = godzina(jutro[0].start);
+  sprawdz("drugie pytanie o wybraną godzinę", zGodzina(`Chodzi o ząb, który boli. Jutro o ${h} pasuje?`));
+  sprawdz("potwierdzenie bez pytania", !zGodzina(`Dobrze, jutro o ${h}. Który to ząb?`));
+  sprawdz("pacjent sam pyta o godzinę", !zGodzina(`Jutro o ${h} pasuje?`, `to o ${h}?`));
+}
+sprawdz("data w karcie mówi, że to jutro", opisZBliska({ dzien: "2026-12-31", start: 480 }, "2026-12-30") === "jutro, czwartek, 31 grudnia, 8:00", opisZBliska({ dzien: "2026-12-31", start: 480 }, "2026-12-30"));
+
+// Co już wiadomo o zębie: o to nie wolno pytać drugi raz.
+for (const [zab, ostatnia, zdanie, tak] of [
+  [null, "jedynka", "Bardziej z przodu czy z tyłu?", true], [null, "z tylu", "Bardziej z przodu czy z tyłu?", true],
+  ["prawy górny", "szostka chyba", "A góra czy dół i po której stronie?", true], ["dolna szóstka", "lewa", "Po której stronie?", true],
+  [null, "nie wiem ktory", "Bardziej z przodu czy z tyłu?", false], [null, "boli tylko jak jem i coraz gorzej", "Bardziej z przodu czy z tyłu?", false],
+  [null, "prawie nie spalem, cos mi dolega", "Na górze czy na dole i po której stronie?", false], ["szóstka", "co", "Na górze czy na dole i po której stronie?", false],
+  ["szóstka", "tak", "Na górze czy na dole i po której stronie?", false], ["jedynka", "gorna", "Po której stronie?", false],
+] as const) sprawdz(`drugi raz to samo: ${zab} / ${ostatnia} / ${zdanie}`, pytaDrugiRaz(zdanie, zab, ostatnia) === tak);
+sprawdz("model wie, że o ząb nie pytać", stanZeba("bol", "górna prawa", "szostka")?.includes("wiadomo już wszystko") === true && stanZeba("bol", null, "boli") === null && stanZeba("przeglad", "górna", "") === null, stanZeba("bol", "górna prawa", "szostka"));
+sprawdz("model wie, czego brakuje", stanZeba("bol", null, "jedynka") === "Ząb: wiadomo już który, o to nie pytaj. Nie wiadomo: góra czy dół i po której stronie.", stanZeba("bol", null, "jedynka"));
+for (const [z, na] of [["Dobrze, jutro o 8:00. Który to ząb, na przykład z przodu czy z tyłu?", "Który to ząb?"], ["Który ząb boli, na przykład jedynka albo szóstka?", "Który ząb boli?"]]) sprawdz(`bez przykładu: ${z}`, zModelu(["boli"], { reply: z, termin: jutro[0] }).reply.endsWith(na), zModelu(["boli"], { reply: z, termin: jutro[0] }).reply);
 
 // Cennik zaczyna rozmowę, a w trwającej już nic nie wysyła.
 odNowa();
