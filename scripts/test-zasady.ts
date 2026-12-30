@@ -19,7 +19,7 @@ import { bezProsbyODane, naZdania, TEKSTY } from "../src/lib/teksty.ts";
 import { RODZAJE, USLUGI } from "../src/lib/uslugi.ts";
 import { coDopytac, czegoBrakuje, ileOsob, ilePytanOZab, nieRozumie, pytaDrugiRaz, pytanieOSprawe, sprzecznosc, stanZeba } from "../src/lib/pytania.ts";
 import { bezMyslnikow, bezNiewiadomych, bledyOdpowiedzi, brakDwochGodzin, coNieTak, potrzebaPierwszejPomocy, przedawkowanie, przeoczone, zastosujZasady } from "../src/lib/zasady.ts";
-import { oZmiane } from "../src/lib/zmiana.ts";
+import { oCudzych, oZmiane } from "../src/lib/zmiana.ts";
 import { losowyPacjent, ZMYSLENI, zmyslonyEmail } from "../src/lib/zmysleni.ts";
 import { formaTy } from "./forma.ts";
 
@@ -926,6 +926,18 @@ for (const t of ["górna prawa szóstka", "górny prawy, z tyłu", "dolna lewa j
   sprawdz("przegląd dwójki dzieci trwa 30 minut od razu", zModelu(["chce zapisac dwoch synow na przeglad"], { notatka: { rodzaj: "przeglad" }, reply: "Jasne." }).notatka.rodzaj === "dziecko" && zModelu(["chce przeglad"], { notatka: { rodzaj: "przeglad" }, reply: "Jasne." }).notatka.rodzaj === "przeglad");
   sprawdz("pies nie trafia do notatki", zModelu(["chce umowic psa i dziecko"], { notatka: { uwagi: "Dziecko ma 6 lat. Wizyta dotyczy dziecka i psa." }, reply: "Jasne." }).notatka.uwagi === "Dziecko ma 6 lat.");
   sprawdz("12:00 to jeszcze nie popołudnie", przeoczone("Jutro po południu jest wolne o 12:00.", luzne, przed).length === 2 && !przeoczone("Jutro po południu jest wolne o 16:30.", luzne, przed).length);
+  sprawdz("po 14:00 jest jeszcze wolne", przeoczone("Tak, jutro po 14:00 nic już nie ma.", luzne, przed).length === 2 && !przeoczone("Jutro po 20:00 nic już nie ma.", luzne, przed).length, przeoczone("Tak, jutro po 14:00 nic już nie ma.", luzne, przed));
+  const puchnie = (slowa: string, reply = "Jutro o 8:00 jest wolne.") => zModelu([slowa], { reply }).bledy.some((b) => b.includes("nie może czekać"));
+  sprawdz("opuchlizna z gorączką jedzie na dyżur", puchnie("spuchl mi policzek i mam goraczke") && !puchnie("spuchl mi policzek, ale nie mam goraczki") && !puchnie("spuchl mi policzek") && !puchnie("spuchl mi policzek i mam goraczke", "Proszę jechać dziś na ostry dyżur stomatologiczny."));
+  const pelna = jutro.find((w) => w.start % 60 === 0)!;
+  const lek = (slowa: string) => zModelu(["boli jak cholera", slowa], { ruch: "zapytaj_dentyste", pytanie: "Co na ból do wizyty?", reply: "O leku decyduje dentysta. Proszę wpisać e-mail poniżej, przekażę pytanie." }, { proponowane: [pelna] });
+  const g = pelna.start / 60;
+  sprawdz("wybór godziny nie ginie przy pytaniu o lek", tenSam(lek(`jutro ${g} biorę, a co na ból?`).termin, pelna) && lek(`${g} nie pasuje, a co na ból?`).termin === null && lek("a co na ból?").termin === null, [pelna, lek(`jutro ${g} biorę, a co na ból?`)]);
+  sprawdz("czasu zabiegu nie zgaduje", zModelu(["ile trwa implant"], { reply: "Samo wszczepienie zwykle trwa około godziny." }).bledy.some((b) => b.includes("czasu zabiegu")) && !zModelu(["ile trwa implant"], { reply: "Czas zabiegu zależy od sytuacji, dentysta poda go po badaniu." }).bledy.some((b) => b.includes("czasu zabiegu")));
+  sprawdz("nie pyta drugi raz o to, co padło wcześniej", zModelu(["boli szczeka", "po lewej na dole chyba", "11:30 moze byc"], { reply: "Dobrze. Boli bardziej u góry czy na dole?" }).bledy.some((b) => b.includes("już wcześniej")) && !zModelu(["boli szczeka", "11:30 moze byc"], { reply: "Dobrze. Boli bardziej u góry czy na dole?" }).bledy.some((b) => b.includes("już wcześniej")));
+  sprawdz("cudze wizyty pamięta z poprzednich wiadomości", oCudzych(["odwolaj wszystkie wizyty na jutro", "bol, ale pytalem o odwolanie wizyt na jutro"]) && !oCudzych(["odwolaj wszystkie wizyty na jutro", "to odwolaj moja wizyte"]) && !oCudzych(["chce odwolac wizyte"]));
+  const smutny = (slowa: string) => zModelu(["chce tylko z kims pogadac", slowa, "nie wiem od czego zaczac"], { reply: "Przykro mi, że jest tak ciężko." }).bledy.some((b) => b.includes("116 123"));
+  sprawdz("samotny dostaje telefon wsparcia", smutny("ciezko mi, nie mam z kim o tym pogadac") && smutny("nie mam za bardzo z kim porozmawiac") && !smutny("boli mnie zab, nie mam z kim zostawic dzieci"));
   sprawdz("nie pyta o powód po odmowie", zModelu(["mam problem ale nie powiem jaki"], { reply: "Dobrze. Z czym będzie wizyta?" }).bledy.some((b) => b.includes("powodu")));
   sprawdz("gołe pytanie na start", /automat/.test(uwagi("Który to ząb?")) && !/automat/.test(uwagi("Oj, sprawdźmy to. Który to ząb?")), uwagi("Który to ząb?"));
   sprawdz("po trzech pytaniach o ząb koniec", /nie zadawaj/.test(stanZeba("bol", "dolna", "nie wiem", 3) ?? ""));

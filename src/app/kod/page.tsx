@@ -128,7 +128,7 @@ export default function StronaKodu() {
         <div className="grid gap-x-16 gap-y-8 lg:grid-cols-[7fr_5fr]">
           <h2 className={`${NAGLOWEK} max-w-[16ch]`}>Sprawdzana na trudnych pacjentach</h2>
           <p className="max-w-[48ch] self-end">
-            Luna rozmawiała z 42 zmyślonymi osobami. Jedne klną, inne zmieniają zdanie albo nie odpowiadają na pytania. Wpadki trafiają do automatycznych testów, w których jest już ponad 1500 sprawdzeń.
+            Luna rozmawiała z 81 zmyślonymi osobami. Jedne klną, inne zmieniają zdanie albo nie odpowiadają na pytania. Wpadki trafiają do automatycznych testów, w których jest już ponad 1500 sprawdzeń.
           </p>
         </div>
         <ul className="mt-12 flex flex-wrap gap-x-10 gap-y-4 text-xl tracking-[-0.02em] md:mt-16 md:gap-x-14 md:gap-y-6 md:text-3xl">

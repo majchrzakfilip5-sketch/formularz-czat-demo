@@ -13,7 +13,7 @@ import {
 } from "./schemat.ts";
 import { bezProsbyODane, JEZYKI, TEKSTY } from "./teksty.ts";
 import { minutyWizyty, USLUGI } from "./uslugi.ts";
-import { oZmiane, tenSamNumer, type Cel } from "./zmiana.ts";
+import { oCudzych, oZmiane, tenSamNumer, type Cel } from "./zmiana.ts";
 
 /**
  * Jedyna rozmowa na stronie. Leży w localStorage, więc panel dentysty otwarty w drugiej karcie widzi ją od razu.
@@ -320,7 +320,8 @@ export function wyslij(tekst: string): boolean {
   const prywatne = Boolean(email || telefon || imie);
   // W trakcie wybierania godziny „zmień termin” dotyczy tego wyboru, a nie wizyty sprzed tej rozmowy.
   const wybiera = s.termin !== null || s.proponowane.length > 0 || s.wiadomosci.some((w) => w.content === t().podajNumer);
-  const cel = wybiera ? null : oZmiane(content);
+  const odPacjenta = s.wiadomosci.flatMap((w) => (w.role === "user" ? [w.content] : []));
+  const cel = wybiera || oCudzych([...odPacjenta, content]) ? null : oZmiane(content);
   ustaw({
     wiadomosci: dopisz(prywatne ? { role: "prywatne", content, bezDanych: reszta || SAME_DANE } : { role: "user", content }),
     blad: false,

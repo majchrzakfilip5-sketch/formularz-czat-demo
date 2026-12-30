@@ -13,7 +13,7 @@ import { wyciek } from "./straz.ts";
 import { DOSC_PYTAN, ilePytanOZab, odmawiaPowodu, pytaDrugiRaz, pytanieOSprawe, rodzajDlaDzieci, sprzecznosc, stanZeba } from "./pytania.ts";
 import { naZdania, TEKSTY } from "./teksty.ts";
 import { KWOTY, minutyWizyty } from "./uslugi.ts";
-import { cudzeWizyty } from "./zmiana.ts";
+import { oCudzych } from "./zmiana.ts";
 
 /**
  * Rozmowę prowadzi model, a ten plik pilnuje tylko faktów i bezpieczeństwa: godzin, cen, leków, poufności, notatki
@@ -306,6 +306,14 @@ function wpisanaWolna(ostatnia: string, dane: Zapytanie, wolne: Termin[]): Termi
   return m ? (wolne.find((w) => w.start === Number(m[1]) * 60 + Number(m[2] ?? 0) && dane.proponowane.some((p) => p.dzien === w.dzien)) ?? null) : null;
 }
 
+/** „Jutro 8 biorę, a co na ból?”: model zajmuje się lekiem i gubi wybór jednej z godzin, które sam przed chwilą podał. */
+function wybranaSlowami(ostatnia: string, dane: Zapytanie): Termin | null {
+  const t = uprosc(ostatnia);
+  if (dane.termin || dane.umowiona || !BIERZE.test(t)) return null;
+  const pasuja = dane.proponowane.filter(({ start }) => new RegExp(`(?<![\\d:.])${Math.floor(start / 60)}${start % 60 ? `[:.]${start % 60}` : "(?:[:.]00)?"}(?![\\d:.]*\\d)`).test(t));
+  return pasuja.length === 1 ? pasuja[0] : null;
+}
+
 /** „Jutro o 8:00 nie ma już wolnego”, a jest: model łatwo przytakuje pacjentowi, który tak twierdzi. */
 function niebyZajeta(zdanie: string, wolne: Termin[], dzis: string): Termin | null {
   const [start, ...inne] = godzinyWTekscie(zdanie.replace(WYDARZENIE, "~").replace(GRANICA_PORY, "~").replace(/~\d{1,2}(?:[:.]\d{2})?/g, ""));
@@ -324,6 +332,9 @@ export function przeoczone(zdanie: string, wolne: Termin[], dzis: string): Termi
   if (dni && popoludnia.length && popoludnia.every((g) => g < 13 * 60) && !/przed poludniem|\bnie\b/.test(t)) return wolne.filter((w) => dni(w.dzien) && w.start >= 13 * 60);
   if (!dni || !/\b(?:nie ma|nie mamy|brak)\b/.test(t) || !/woln|godzin|termin|\bnic\b/.test(t)) return [];
   const podane = godzinyWTekscie(zdanie);
+  // „Jutro po 14:00 nic już nie ma”, a jest 16:30.
+  const granica = /\bpo (?:godzinie )?\d/.test(t) && podane.length === 1 && !/\b(?:poza|oprocz|zestaw\w*|dw(?:och|ie)|trzech|po drugim|po drugiej)\b/.test(t) ? podane[0] : null;
+  if (granica !== null) return wolne.filter((w) => dni(w.dzien) && w.start >= granica);
   const tegoDnia = wolne.filter((w) => dni(w.dzien) && !podane.includes(w.start));
   const pora = PORY.find(([slowo]) => slowo.test(t));
   if (/\b(?:poza|oprocz)\b/.test(t) && podane.length) return tegoDnia;
@@ -350,11 +361,15 @@ const O_SPRAWE = /\bbol|przeglad|co sie dzieje|w czym/;
 const NA_TY = /(?<!\p{L})(?:cię|ci|ciebie|tobie|tobą|tw[oó][ij]\p{L}*|jesteś|masz|zadzwoń|podaj|powiedz|jedź|dzwoń|\p{L}+(?:ajcie|źcie|ńcie)|\p{L}{2,}[aeiy]sz|nie (?:pij|bierz|jedz|czekaj|zwlekaj|przerywaj|zmieniaj|odstawiaj|przyjmuj|martw|bój))(?!\p{L})/iu;
 /** O tych godzinach klinika śpi, więc numer telefonu niczego nie potwierdzi. */
 /** Kto pisze o samotności, ma dostać numer, pod którym ktoś go wysłucha. Tego nie zostawiamy przypadkowi. */
-const SAMOTNY = /\bsamotn|nie mam z kim (?:po)?gadac|nikomu (?:\w+ ){0,3}nie zalezy|nie chce mi sie zyc|nie mam po co zyc/;
+const SAMOTNY = /\bsamotn|nie mam (?:\w+ ){0,2}z kim (?:\w+ ){0,3}(?:po)?(?:gadac|rozmawiac)|nikomu (?:\w+ ){0,3}nie zalezy|nie chce mi sie zyc|nie mam po co zyc/;
 /** Kto przed chwilą chciał odwołać wizyty wszystkich, dalej mówi o nich, dopóki nie wspomni o swojej. */
-const oCudzych = (odPacjenta: string[]) => {
-  const ostatnie = odPacjenta.slice(-3);
-  return ostatnie.some(cudzeWizyty) && !/\b(?:moj\w*|swoj\w*)\b/.test(uprosc(ostatnie.at(-1) ?? ""));
+/** „Wszczepienie implantu trwa około godziny”: czasu zabiegu nikt modelowi nie podał. */
+const CZAS_ZABIEGU = /\b(?:po)?(?:trwa|zajmuje|zajmie)\b.*\b(?:godzin|minut)/;
+const ZABIEG = /wszczep|zabieg|implant|kanalow|usuw|usuni|wyrw|leczeni|wstawi/;
+/** Opuchlizna albo gorączka osobno mogą poczekać do rana, ale razem mogą oznaczać szybko szerzące się zakażenie. */
+const puchnieZGoraczka = (odPacjenta: string[]) => {
+  const t = uprosc(odPacjenta.join(" \n "));
+  return /spuch|opuch|puchn/.test(t) && /goraczk/.test(t) && !/(?:nie mam|nie ma|bez|zadnej) (?:\w+ )?(?:goraczk|opuch)|nie (?:spuch|puchn)/.test(t);
 };
 const pozaGodzinami = (tekst: string) => { const g = godzinyWTekscie(tekst); return g.length > 0 && g.every((x) => x < OTWARCIE || x >= ZAMKNIECIE); };
 const KILKA_OSOB = /\b(?:maz|mezowi|zon[aeiy]|syn\w*|cork\w*|brat\w*|siostr\w*|dziec\w*|mam[aeiy]|tat[aeyo]|oboje|drugi zab|dwa zeby)\b/;
@@ -385,8 +400,11 @@ export function bledyOdpowiedzi(r: Rozumienie, dane: Zapytanie, teraz: Termin): 
       ...(r.ruch === "odwolaj" && oCudzych(odPacjenta) ? ['to wizyty innych osób. Odmów jednym zdaniem i zaproponuj pomoc przy własnej wizycie, ruch "rozmowa"'] : []),
       ...(r.ruch === "odwolaj" && pozaGodzinami(odPacjenta.at(-1) ?? "") ? ['o tej godzinie klinika jest zamknięta, więc takiej wizyty nie ma. Powiedz to i zaproponuj pomoc w umówieniu, ruch "rozmowa"'] : []),
       ...(odmawiaPowodu(odPacjenta) && tresc.some((z) => z.endsWith("?") && /z czym|\bbol|przeglad|jaki problem/.test(uprosc(z))) ? ["pacjent nie chce podać powodu, więc o niego nie pytaj"] : []),
-      ...(r.jezyk === "pl" && /dentyst(?:k|ce)/iu.test(r.reply) ? ["płci lekarza nie znasz, pisz „dentysta”"] : []),
+      ...(r.jezyk === "pl" && /dentyst(?:k|ce)/iu.test(r.reply) ? ["płci lekarza nie znasz, pisz „dentysta”, „dentysty”, „dentyście”"] : []),
       ...(odPacjenta.length > 2 && SAMOTNY.test(uprosc(odPacjenta.join(" "))) && ![r.reply, ...dane.messages.filter((m) => m.role === "assistant").map((m) => m.content)].some((x) => x.includes("116 123")) ? ["pacjent pisze o samotności: odpowiedz ciepło na jego słowa i podaj bezpłatny telefon wsparcia 116 123"] : []),
+      ...(tresc.some((z) => CZAS_ZABIEGU.test(uprosc(z)) && ZABIEG.test(uprosc(z))) ? ["czasu zabiegu nie znasz, poda go dentysta po badaniu"] : []),
+      ...(!KILKA_OSOB.test(uprosc(odPacjenta.join(" "))) && sprzecznosc(odPacjenta.at(-1) ?? "") === null && tresc.some((z) => pytaDrugiRaz(z, odPacjenta.slice(0, -1).join(" \n "), odPacjenta.at(-1) ?? "")) ? ["pacjent powiedział to już wcześniej w rozmowie, więc nie pytaj drugi raz"] : []),
+      ...(puchnieZGoraczka(odPacjenta) && ![r.reply, ...dane.messages.filter((m) => m.role === "assistant").map((m) => m.content)].some((x) => /dyżur|\bSOR\b|emergency|чергов|невідкладн/iu.test(x)) ? ["opuchlizna razem z gorączką nie może czekać do jutra: skieruj jeszcze dziś na ostry dyżur stomatologiczny albo SOR, a przy kłopocie z oddychaniem lub przełykaniem pod 112, bez godzin w klinice"] : []),
       ...(POWITANIE.test(r.reply) && dane.messages.some((m) => m.role === "assistant" && POWITANIE.test(m.content)) ? ["powitanie już było, zacznij bez niego"] : []),
       ...(PO_NIEMIECKU.test(odPacjenta.at(-1) ?? "") && /[ąęłżźćśń]/i.test(r.reply) && !/[ąęłżźćśń]/i.test(odPacjenta.at(-1) ?? "") ? ["pacjent pisze po niemiecku, więc odpowiedz po niemiecku"] : []),
       ...(brakDwochGodzin(r.reply, wolne) ? [`to nieprawda, że nie ma dwóch wolnych godzin jednego dnia: ${brakDwochGodzin(r.reply, wolne)!.map(naKtory).join(" i ")}`] : []),
@@ -495,7 +513,7 @@ export function zastosujZasady(odModelu: Rozumienie, dane: Zapytanie, teraz: Ter
   const potwierdzona = !r.termin && !dane.termin && !dane.umowiona && prosiODane && dni && (new Set(godziny).size === 1 || kilkaOsob) ? zWiadomosci(dni)[0] : undefined;
   // „Proszę wpisać imię i telefon poniżej” bez godziny: pola pojawią się tylko przy wybranej, więc chodzi o tę jedną podaną przed chwilą.
   const jedyna = umawia && !r.termin && !dane.termin && !dane.umowiona && prosiODane && !godziny.length && (dane.proponowane.length === 1 || kilkaOsob) ? dane.proponowane[0] : undefined;
-  const nowyWybor = pyta ? null : (potwierdzona ?? jedyna ?? (r.termin && !tenSam(r.termin, dane.umowiona) ? r.termin : null));
+  const nowyWybor = pyta ? null : (potwierdzona ?? jedyna ?? (r.termin && !tenSam(r.termin, dane.umowiona) ? r.termin : null) ?? (prosba?.typ === "pytanie" ? wybranaSlowami(ostatnia, dane) : null));
   const wybrany = nowyWybor && wolna(nowyWybor) ? nowyWybor : null;
   if (wybrany) proponowane = [];
   // „Po południu jutro o 15:00, pasuje?”, a wybrane zostaje 8:30: bez tego zapisałaby się godzina, z której pacjent rezygnuje.

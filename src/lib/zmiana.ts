@@ -15,6 +15,12 @@ const ZMIANA_TERMINU = /\bzmian[aey] (?:(?:tej|tego|mo\w+|nasz\w+) )?(?:terminu|
 const CUDZE_WIZYTY = /\bwszystki\w* (?:\w+ )?wizyt|\bwizyt\w* (?:\w+ )?(?:wszystkich|pacjentow|innych)/;
 export const cudzeWizyty = (tekst: string) => CUDZE_WIZYTY.test(uprosc(tekst)) && !/\b(?:moje|moich|swoje|nasze)\b/.test(uprosc(tekst));
 
+/** Po „odwołaj wszystkie wizyty” dalsze „no to odwołaj” nadal dotyczy cudzych, dopóki pacjent nie napisze o swojej. */
+export const oCudzych = (odPacjenta: string[]) => {
+  const ostatnie = odPacjenta.slice(-3);
+  return ostatnie.some(cudzeWizyty) && !/\b(?:moj\w*|swoj\w*)\b/.test(uprosc(ostatnie.at(-1) ?? ""));
+};
+
 /** Czy pacjent pisze o wizycie, którą już ma. Zwykłe zdania łapie kod, więc nie kosztują, a resztę rozpoznaje AI. */
 export function oZmiane(tekst: string): Cel | null {
   const t = uprosc(tekst);
