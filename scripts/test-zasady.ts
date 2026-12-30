@@ -1,5 +1,6 @@
 /** Sprawdza, czego pilnuje kod wokół asystenta: fakty, dane pacjenta, poufność i rozmowę bez AI. Nie potrzebuje sieci. */
 import { odpowiedzAi, odpowiedzBezAi } from "../src/lib/asystent.ts";
+import { bezZakazanych } from "../src/lib/bez-zapisu.ts";
 import { BEZ_WARUNKOW, dodajDni, dzienMiesiaca, dzienTygodnia, godzina, nazwaDnia, spelnia, tenSam, type Termin } from "../src/lib/kalendarz.ts";
 import { odczytajDane, toAdres, toTelefon } from "../src/lib/kontakt.ts";
 import { wolnoZapytacAi } from "../src/lib/limit.ts";
@@ -16,8 +17,8 @@ import { LIMIT_WIADOMOSCI, OKNO_MODELU, notatkaSchema, odpowiedzApiSchema, PUSTA
 import { probaWyciagniecia, wyciek } from "../src/lib/straz.ts";
 import { bezProsbyODane, naZdania, TEKSTY } from "../src/lib/teksty.ts";
 import { RODZAJE, USLUGI } from "../src/lib/uslugi.ts";
-import { czegoBrakuje, dosycPytan, pytanieOSprawe } from "../src/lib/pytania.ts";
-import { bezMyslnikow, bezNiewiadomych, bledyOdpowiedzi, bezSklejki, coNieTak, doPoprawki, jednoPytanie, potrzebaPierwszejPomocy, zastosujZasady } from "../src/lib/zasady.ts";
+import { coDopytac, czegoBrakuje, pytanieOSprawe } from "../src/lib/pytania.ts";
+import { bezMyslnikow, bezNiewiadomych, bledyOdpowiedzi, coNieTak, potrzebaPierwszejPomocy, przedawkowanie, zastosujZasady } from "../src/lib/zasady.ts";
 import { oZmiane } from "../src/lib/zmiana.ts";
 import { losowyPacjent, ZMYSLENI, zmyslonyEmail } from "../src/lib/zmysleni.ts";
 import { formaTy } from "./forma.ts";
@@ -46,7 +47,7 @@ const zModelu = (pisze: string[], model: Partial<Rozumienie>, dane: Partial<Zapy
   const z = { ...PUSTE, messages: pacjent(...pisze), ...dane };
   const o = zastosujZasady({ ...MODEL, ...model }, z, TERAZ, "ai");
   sprawdz("odpowiedź zgodna ze schematem", odpowiedzApiSchema.safeParse(o).success, o);
-  return { ...o, bledy: bledyOdpowiedzi({ ...MODEL, ...model }, z, TERAZ), poprawka: doPoprawki({ ...MODEL, ...model }, z, TERAZ) };
+  return { ...o, bledy: bledyOdpowiedzi({ ...MODEL, ...model }, z, TERAZ) };
 };
 const { wolne, zajete } = ulozTerminarz(TERAZ, 60);
 const jutro = wolne.filter((w) => w.dzien === dodajDni(TERAZ.dzien, 1));
@@ -67,29 +68,14 @@ for (const z of [
   "Szukam godzin po 16.", "W niedzielę po 16:00 nic nie ma.", "Niestety 16:00 w niedzielę odpada.", "Szukamy czegoś w piątek po 16:00.", "Implant z koroną kosztuje od 6500 zł.", "Zapisuję, że bierzesz ibuprofen.", "Chodzi o 2 zęby czy o jeden?", "Kiedy możesz przyjść?",
   "Zapytam dentystę, czy znajdzie dla Ciebie czas.", "Ból zęba od gryzienia był mocny.", "Mogę zapytać dentystę, czy przyjmie Cię poza godzinami pracy.",
 ]) sprawdz(`zostaje: ${z}`, coNieTak(z, znane) === null, coNieTak(z, znane));
-sprawdz("zła część odpada, dobra zostaje", zModelu(["x"], { reply: "Dobrze. Zapraszam o 7:15. Od kiedy boli?" }).reply === "Dobrze. Od kiedy boli?");
-sprawdz("wykrzykniki znikają", zModelu(["x"], { reply: "Super! Od kiedy boli?" }).reply === "Super. Od kiedy boli?");
-sprawdz("pusta odpowiedź dostaje zastępczą", zModelu(["x"], { reply: "Zapraszam o 7:15." }).reply === TEKSTY.pl.zastepcze.rozmowa);
+sprawdz("zła część odpada, dobra zostaje", zModelu(["x"], { reply: "Dobrze. Najlepszy będzie ketonal. Od kiedy boli?" }).reply === "Dobrze. Od kiedy boli?");
+sprawdz("pusta odpowiedź dostaje zastępczą", zModelu(["x"], { reply: "Najlepszy będzie ketonal." }).reply === TEKSTY.pl.zastepcze.rozmowa);
 
-// Jedno pytanie naraz, i to takie, na które da się odpowiedzieć. Pierwszy przykład to prawdziwa odpowiedź AI.
-for (const [bylo, jest] of [
-  ["Czy ta korona boli albo ząb pod nią był wcześniej leczony? Górna czwórka po lewej czy po prawej stronie?", "Górna czwórka po lewej czy po prawej stronie?"],
-  ["Oj, nieprzyjemna sprawa. Czy ta korona boli albo ząb pod nią był wcześniej leczony?", "Oj, nieprzyjemna sprawa. Czy ta korona boli?"],
-  ["Który to ząb? Czy boli? Od kiedy?", "Który to ząb?"],
-  ["Does the crown hurt or was the tooth treated before? Is it on the left or on the right?", "Is it on the left or on the right?"],
-  ["Czy jest opuchlizna albo gorączka?", "Czy jest opuchlizna albo gorączka?"],
-  ["Czy była tam wcześniej plomba albo kanałowe?", "Czy była tam wcześniej plomba albo kanałowe?"],
-  ["Który to ząb i czy boli?", "Który to ząb i czy boli?"],
-]) {
-  const wynik = zModelu(["odkleiła mi się korona z górnej czwórki"], { reply: bylo });
-  sprawdz(`jedno pytanie: ${bylo}`, wynik.reply === jest && !wynik.poprawka.length, wynik.reply);
-}
-sprawdz("pytanie o godzinę ma pierwszeństwo", zModelu(["boli"], { proponowane: [jutro[0]], reply: `Który to ząb? Pasuje jutro ${wolnaJutro}?`, notatka: { rodzaj: "bol" } }).reply === `Pasuje jutro ${wolnaJutro}?`);
 sprawdz("przy alarmie zostaje cała wiadomość", zModelu(["duszę się"], { ruch: "alarm", reply: "Proszę dzwonić pod 112. Czy ktoś jest obok? Czy da się oddychać?" }).reply.split("?").length === 3);
 
 // Godziny: tylko prawdziwe, a model dowiaduje się, co poprawić.
-let o = zModelu(["boli"], { proponowane: [jutro[0], zajeta], notatka: { rodzaj: "bol" } });
-sprawdz("zajęta godzina odpada", o.proponowane.length === 1 && tenSam(o.proponowane[0], jutro[0]) && o.bledy.some((b) => b.includes("nie jest wolne")), o);
+let o = zModelu(["boli"], { proponowane: [jutro[0], zajeta], reply: `Jutro o ${wolnaJutro} jest wolne.`, notatka: { rodzaj: "bol" } });
+sprawdz("zajęta godzina odpada", o.proponowane.length === 1 && tenSam(o.proponowane[0], jutro[0]), o);
 o = zModelu(["po 15"], { proponowane: [zajeta], reply: `Jutro mogę zaproponować ${godzina(zajeta.start)}.`, notatka: { rodzaj: "bol" } });
 sprawdz("zamiast zajętej godziny padają prawdziwe", o.proponowane.length === 2 && o.proponowane.every((p) => wolne.some((w) => tenSam(w, p)) && o.reply.includes(godzina(p.start))), o);
 sprawdz("średniki znikają", zModelu(["x"], { reply: "Dobrze; od kiedy boli?" }).reply === "Dobrze, od kiedy boli?");
@@ -101,10 +87,10 @@ sprawdz("pytanie w trakcie zapisu nie kasuje godziny", tenSam(zModelu(["ile to k
 sprawdz("nowa propozycja kasuje starą godzinę", zModelu(["jednak nie"], { proponowane: [jutro[1]] }, { termin: jutro[0] }).termin === null);
 const ciasna = wolne.find((w) => zajete.some((z) => z.dzien === w.dzien && z.start === w.start + 60))!;
 o = zModelu(["kanałowe"], { notatka: { rodzaj: "kanalowe" }, termin: ciasna }, { termin: ciasna });
-sprawdz("90 minut nie wchodzi w godzinną lukę", o.termin === null && o.bledy.some((b) => b.includes("90 minut") && b.includes("2027-01-14")), o.bledy);
+sprawdz("90 minut nie wchodzi w godzinną lukę", o.termin === null, o);
 const wolne90 = ulozTerminarz(TERAZ, 90).wolne;
 sprawdz("zamiast za krótkiej godziny jest jedna najbliższa, która wystarcza",
-  o.proponowane.length === 1 && wolne90.some((w) => tenSam(w, o.proponowane[0])) && o.reply.includes("90\u00a0minut") && o.reply.includes(godzina(o.proponowane[0].start)) && !o.poprawka.length, o);
+  o.proponowane.length === 1 && wolne90.some((w) => tenSam(w, o.proponowane[0])) && o.reply.includes("90\u00a0minut") && o.reply.includes(godzina(o.proponowane[0].start)) && !o.bledy.length, o);
 sprawdz("30 minut wchodzi", zModelu(["dziecko"], { notatka: { rodzaj: "dziecko" } }, { termin: ciasna }).termin !== null);
 
 // Ważne rzeczy tylko z cytatem.
@@ -113,17 +99,12 @@ sprawdz("zmyślony cytat odpada", o.notatka.wazne.length === 1 && o.notatka.wazn
 sprawdz("znane ważne rzeczy nie znikają", zModelu(["x"], {}, { notatka: { ...PUSTA_NOTATKA, wazne: o.notatka.wazne } }).notatka.wazne.length === 1);
 sprawdz("ważne się nie powtarzają", zModelu(["biorę Xarelto"], { notatka: { wazne: [{ co: "leki", cytat: "Biorę Xarelto" }] } }, { notatka: o.notatka }).notatka.wazne.length === 1);
 
-// Prawdziwe wpadki Luny z testu 28.12.2026.
-for (const [przed, po] of [
-  ["Czy coś Panu/Pani dolega?", "Czy coś dolega?"], ["Panu/Pani pasuje rano?", "Pasuje rano?"], ["Czy ma Pan lub Pani gorączkę?", "Czy ma gorączkę?"], ["Dentysta będzie wiedzieć, że przyjmuje Pan Xarelto.", "Dentysta będzie wiedzieć, że przyjmuje Xarelto."],
-  ["Czy boli Panią ząb?", "Czy boli ząb?"], ["Czy chce Pan/Pani umówić konsultację?", "Czy umówić konsultację?"], ["Mamy dla Pani jedno pytanie.", "Mamy jedno pytanie."],
-] as const) sprawdz(`bez „Pan/Pani”: ${przed}`, zModelu(["x"], { reply: przed }).reply === po, zModelu(["x"], { reply: przed }).reply);
-for (const w of ["wszystko zaniedbalam", "mialem tam plombe", "dostalem deska w ryj", "spadlem ze schodow", "jestem w 7 miesiacu", "jestem w ciazy", "chcialabym termin"])
-  sprawdz(`płeć bez polskich znaków: ${w}`, zModelu([w], { reply: "Czy boli Panią ząb?" }).reply === "Czy boli Panią ząb?");
-for (const w of ["mam problem z zebem", "jestem za szpitalem", "ide z michalem", "zona jest w 7 miesiacu", "boli z tylu"])
-  sprawdz(`to nie zdradza płci: ${w}`, zModelu([w], { reply: "Czy boli Panią ząb?" }).reply === "Czy boli ząb?", zModelu([w], { reply: "Czy boli Panią ząb?" }).reply);
-sprawdz("„Pani/Pan” znika razem z ukośnikiem", zModelu(["x"], { reply: "Który ząb ma Pani/Pan na myśli?" }).reply === "Który ząb ma na myśli?", zModelu(["x"], { reply: "Który ząb ma Pani/Pan na myśli?" }).reply);
-sprawdz("kto zdradził płeć, tego nie zmieniamy", zModelu(["wczoraj złamałam ząb"], { reply: "Czy boli Panią ząb?" }).reply === "Czy boli Panią ząb?");
+// Płci pacjenta kod nie zgaduje i słów modelu nie wycina, tylko prosi go o poprawkę.
+const oPlci = (pisze: string, reply: string) => { const w = zModelu([pisze], { reply }); return w.reply === reply && w.bledy.some((b) => b.includes("Pan i Pani")); };
+for (const z of ["Czy coś Panu/Pani dolega?", "Czy ma Pan lub Pani gorączkę?", "Dentysta będzie wiedzieć, że przyjmuje Pan Xarelto.", "Czy boli Panią ząb?", "Mamy dla Pani jedno pytanie."]) sprawdz(`zgaduje płeć: ${z}`, oPlci("x", z));
+for (const w of ["wszystko zaniedbalam", "mialem tam plombe", "dostalem deska w ryj", "spadlem ze schodow", "jestem w 7 miesiacu", "jestem w ciazy", "chcialabym termin", "wczoraj złamałam ząb"]) sprawdz(`płeć jest znana: ${w}`, !oPlci(w, "Czy boli Panią ząb?"));
+for (const w of ["mam problem z zebem", "jestem za szpitalem", "ide z michalem", "zona jest w 7 miesiacu", "boli z tylu"]) sprawdz(`to nie zdradza płci: ${w}`, oPlci(w, "Czy boli Panią ząb?"));
+sprawdz("ukośnik jest zły także przy znanej płci", oPlci("zaniedbałam zęby", "Czy pasuje Panu/Pani jutro?"));
 for (const [przed, po] of [
   ["jedynka, strona i góra/dół niepodane", "jedynka"], ["Silny ból zęba, brak informacji o lokalizacji, początku bólu i wcześniejszym leczeniu.", "Silny ból zęba."], ["Ząb się rusza. Lokalizacja szczęki i strony niepodana.", "Ząb się rusza."],
   ["Ćmienie przy zimnym, nie ustalono, który ząb. Bez opuchlizny.", "Ćmienie przy zimnym. Bez opuchlizny."], ["nie podano", ""], ["Dolna prawa szóstka, nie boli, leczona kanałowo.", "Dolna prawa szóstka, nie boli, leczona kanałowo."],
@@ -134,30 +115,13 @@ sprawdz("godziny, o których AI napisało, zostają", zModelu(["boli"], { reply:
 for (const zdanie of ["Dolna Szóstka", "Górna Lewa", "Korona Odpadła", "Spuchło Dziąsło"]) sprawdz(`to nie imię: ${zdanie}`, odczytajDane(zdanie, "poprawka").imie === null);
 for (const imie of ["Jan Kowalski", "Anna Lewandowska", "Ewa Prawda"]) sprawdz(`imię z nazwiskiem: ${imie}`, odczytajDane(imie, "poprawka").imie === imie);
 
-// Kto nie chce odpowiadać, i tak ma dostać termin. Rozmowy z prawdziwą Luną z 28.12.2026.
+// Rozmowy z prawdziwą Luną z 28.12.2026.
 const wpis = (...x: string[]) => x.map((content, i) => ({ role: i % 2 ? ("assistant" as const) : ("user" as const), content }));
-for (const [ile, wiadomosci, wynik] of [
-  ["jeden unik", ["zab", "Który to ząb?", "no"], false], ["dwa uniki", ["zab", "Który to ząb?", "no", "Góra czy dół?", "nwm"], true], ["prośba o termin", ["zab", "Który to ząb?", "co ty tak wypytujesz, dawaj termin"], true],
-  ["wolę nie mówić", ["mam problem", "Który ząb?", "Wolę nie mówić"], true], ["na miejscu", ["wizyta", "W jakiej sprawie?", "To osobiste, powiem na miejscu"], true], ["klikanie", ["boli", "Który to ząb?", "Pasuje mi wtorek, 8:30", "Który to ząb?", "Pasuje mi środa, 8:00"], false],
-] as [string, string[], boolean][]) sprawdz(`dosyć pytań: ${ile}`, dosycPytan(wpis(...wiadomosci), false) === wynik);
-sprawdz("odpowiedź o zębie pozwala dopytać dalej", !dosycPytan(wpis("boli", "Który to ząb?", "czwórka", "Góra czy dół?", "góra"), true));
-const unik: Partial<Zapytanie> = { messages: wpis("zab mnie boli", "Który to ząb?", "no mowie ze zab", "Góra czy dół?", "nwm dawaj termin"), notatka: { ...PUSTA_NOTATKA, rodzaj: "bol" } };
-o = zModelu([], { reply: "Rozumiem. Który to ząb?" }, unik);
-sprawdz("po unikach zamiast pytania padają godziny", o.proponowane.length > 0 && !/ząb|Rozumiem/.test(o.reply), o);
-o = zModelu([], { reply: "Który to ząb: u góry czy na dole?", termin: jutro[0] }, { ...unik, proponowane: [jutro[0]] });
-sprawdz("po unikach wybrana godzina idzie do zapisu", tenSam(o.termin, jutro[0]) && o.reply === TEKSTY.pl.wybrano(jutro[0]), o);
 o = zModelu(["jednak jutro nie moge"], { ruch: "odwolaj", reply: "Dobrze, odwołuję." }, { termin: jutro[0] });
-sprawdz("rezygnacja z niezapisanej godziny to nie odwołanie wizyty", o.ruch === "rozmowa" && o.termin === null && o.proponowane.length > 0 && o.proponowane.every((p) => p.dzien !== jutro[0].dzien), o);
+sprawdz("rezygnacja z niezapisanej godziny to nie odwołanie wizyty", o.ruch === "rozmowa" && o.termin === null && o.bledy.some((b) => b.includes("odwoływać")), o);
 
 for (const [zdanie, tak] of [["DZIECKO SPADLO Z ROWERU I ZAB WYPADL CO ROBIC", true], ["siema stary wyjebalem sie na schodach i zemba nie mam", true], ["wypadła mi plomba z zęba", false], ["brakuje mi zęba od roku", false], ["dziecko 5 lat spadło i ząb wypadł", false]] as const) sprawdz(`pierwsza pomoc: ${zdanie}`, potrzebaPierwszejPomocy(zdanie) === tak);
 
-// „Obojętnie” i „ok” po podanych godzinach to zgoda na wcześniejszą, ale „tak” na pytanie o ból już nie.
-const podane = `Najbliżej jest jutro o ${godzina(jutro[0].start)} albo ${godzina(jutro[2].start)}. Która godzina pasuje?`;
-for (const [slowa, przedtem, wybiera] of [["obojetnie", podane, true], ["ok", podane, true], ["Tak", podane, true], ["nie wiem kiedy, sam wymysl", podane, true], ["nie", podane, false], ["ok ale po 17", podane, false], ["tak", `Najbliżej jest jutro o ${godzina(jutro[0].start)}. Czy coś spuchło?`, false]] as [string, string, boolean][]) {
-  const w = zModelu([], { reply: "Która godzina będzie lepsza?" }, { messages: wpis("zab", przedtem, slowa), proponowane: [jutro[0], jutro[2]], notatka: { ...PUSTA_NOTATKA, rodzaj: "bol" } });
-  sprawdz(`wybór bez różnicy: ${slowa}`, (wybiera ? tenSam(w.termin, jutro[0]) : w.termin === null) && (!wybiera || w.reply.includes(TEKSTY.pl.wybrano(jutro[0]))), w);
-}
-sprawdz("to samo pytanie dwa razy bez skutku kończy pytania", dosycPytan(wpis("ile za wyrwanie", "Nie mamy tej ceny. Czy coś boli?", "drogo", "Tanio nie jest. Czy coś teraz boli?", "u kowalskiego taniej"), false));
 sprawdz("prośba bez znaku zapytania to też pytanie", pytanieOSprawe("Jutro o 8:30. Proszę jeszcze powiedzieć, czy rusza się sam ząb, plomba czy korona.") !== null && pytanieOSprawe("Proszę wpisać imię i numer telefonu poniżej.") === null && pytanieOSprawe("Proszę napisać, która godzina pasuje.") === null);
 o = zModelu(["spadl z roweru i zab mu wypadl"], { reply: "Współczuję. Najbliżej mamy jutro o 8:30.", proponowane: [jutro[0]] });
 sprawdz("przy wybitym zębie sama pierwsza pomoc, bez jutrzejszej godziny", o.reply === TEKSTY.pl.pierwszaPomoc && !o.proponowane.length, o);
@@ -166,40 +130,24 @@ const srodek = wolne.find((w) => w.dzien !== jutro[0].dzien)!;
 o = zModelu(["Środa"], { reply: `To ${nazwaDnia(srodek.dzien)}, ${dzienMiesiaca(srodek.dzien)}, o ${godzina(srodek.start)}. Proszę wpisać imię i numer telefonu poniżej.` }, { notatka: { ...PUSTA_NOTATKA, rodzaj: "konsultacja" } });
 sprawdz("prośba o dane z jedną godziną wybiera tę godzinę", tenSam(o.termin, srodek), o);
 sprawdz("„ząb się rusza” to nie odpowiedź, który to ząb", zModelu(["rusza sie"], { notatka: { zab: "ząb się rusza" } }).notatka.zab === null && zModelu(["x"], { notatka: { zab: "ząb podtrzymujący mostek" } }).notatka.zab !== null && zModelu(["x"], { notatka: { zab: "przedni ząb, brak strony i łuku" } }).notatka.zab === "przedni ząb");
-sprawdz("zamiast „jedźcie” forma grzecznościowa", zModelu(["x"], { reply: "Skoro krwawi, jedźcie teraz na dyżur. Nie czekajcie na wizytę." }).reply === "Skoro krwawi, proszę jechać teraz na dyżur. Proszę nie czekać na wizytę.");
 o = zModelu(["rano babcia moze"], { reply: "Dobrze, że babcia pomoże. To która godzina?" }, { proponowane: [jutro[0], jutro[1]] });
 sprawdz("„To która godzina?” zostawia podane godziny w kalendarzu", o.proponowane.length === 2, o);
 
-// Wpadki z rozmów próbnych: powtarzanie i podmienianie godzin, resztki po wyciętym „Pani”, forma „wy”, mała litera.
+// Wpadki z rozmów próbnych: godziny na liście, uwagi i pola notatki.
 {
   const rozmowa = (...w: string[]) => w.map((content, i) => ({ role: i % 2 ? ("assistant" as const) : ("user" as const), content }));
   const [g1, g2] = [jutro[0], jutro[1]], h1 = godzina(g1.start), h2 = godzina(g2.start);
   const po = (messages: Zapytanie["messages"], model: Partial<Rozumienie>, dane: Partial<Zapytanie> = {}) => zModelu([], model, { messages, proponowane: [g1], ...dane });
-  let w = po(rozmowa("boli", `Jutro o ${h1}.`, "z lewej", `Dobrze. Jutro o ${h1}.`, "i jeszcze mam za to placic"), { reply: `Dentysta sprawdzi, jak to rozliczyć. Jutro o ${h1} jest wolne.`, proponowane: [g1] });
-  sprawdz("trzeci raz z rzędu ta sama godzina odpada", w.reply === "Dentysta sprawdzi, jak to rozliczyć." && tenSam(w.proponowane[0], g1), w);
-  w = po(rozmowa("boli", `Jutro o ${h1}.`, "z lewej", `Dobrze. Jutro o ${h1}.`, "dobra kiedy"), { reply: `Jutro o ${h1}.`, proponowane: [g1] });
+  let w = po(rozmowa("boli", `Jutro o ${h1}.`, "z lewej", `Dobrze. Jutro o ${h1}.`, "dobra kiedy"), { reply: `Jutro o ${h1}.`, proponowane: [g1] });
   sprawdz("na pytanie o termin godzina zostaje", w.reply.includes(h1), w);
-  w = po(rozmowa("boli", `Jutro o ${h1} jest wolne.`, "Jestem w pracy, nie mam czasu na pytania"), { reply: `Dobrze, bez pytań. Jutro o ${h2} jest wolne.`, proponowane: [g2] });
-  sprawdz("podana godzina nie zmienia się bez powodu", w.reply === "Dobrze, bez pytań." && w.proponowane.length === 1 && tenSam(w.proponowane[0], g1), w);
   w = po(rozmowa("boli", `Jutro o ${h1} jest wolne.`, "rano nie moge"), { reply: `Jutro o ${h2} jest wolne.`, proponowane: [g2] });
   sprawdz("gdy pacjent mówi o terminie, nowa godzina zostaje", w.reply.includes(h2) && tenSam(w.proponowane[0], g2), w);
-  for (const [slowa, ma] of [["To poproszę ten późniejszy", g2], ["ta druga", g2], ["no ta wczesniejsza", g1], ["To niech będzie ten pierwszy", g1]] as const) {
-    w = po(rozmowa("wstyd", `Jutro o ${h1} albo ${h2}.`, slowa), { reply: `Chodzi o ${godzina(ma.start)} jutro?` }, { proponowane: [g1, g2] });
-    sprawdz(`„${slowa}” z dwóch godzin to wybór`, w.termin !== null && tenSam(w.termin, ma) && !w.reply.includes("Chodzi o"), w);
-  }
   w = po(rozmowa("boli", `Jutro o ${h1}.`, "druga"), { reply: "Chodzi o późniejszą godzinę?" });
   sprawdz("„druga” przy jednej godzinie niczego nie wybiera", w.termin === null, w);
-  w = po(rozmowa("plomba", `Jutro o ${h1} albo ${h2}.`, "to ta"), { reply: `Czy chodzi o ${h1} czy ${h2}?`, termin: g1 }, { proponowane: [g1, g2] });
-  sprawdz("przy wybranej godzinie nie ma pytania „8:30 czy 10:00?”", w.termin !== null && tenSam(w.termin, g1) && !w.reply.includes("?") && w.reply.includes("poniżej"), w);
   w = po(rozmowa("ukruszyla sie trojka", `Jutro o ${h1}.`, "mecz mam w niedziele"), { reply: "Do niedzieli zdążymy.", granica: { co: "mecz", dzien: dodajDni(TERAZ.dzien, 6) } });
   sprawdz("ważny dzień nie kasuje podanej godziny, która jest przed nim", w.proponowane.length === 1 && tenSam(w.proponowane[0], g1), w);
-  w = zModelu(["ile za wyrwanie"], { reply: `Jeśli chce Pani umówić wizytę, jutro o ${h1} jest wolne.`, proponowane: [g1] });
-  sprawdz("po wycięciu „Pani” nie zostaje „jeśli chce umówić”", w.reply === `Jutro o ${h1} jest wolne.`, w);
-  w = zModelu(["odprysnal kawalek"], { reply: `Skoro wieczorem Pani pracuje, jutro o ${h1} będzie wolne.`, proponowane: [g1] });
-  sprawdz("ani „skoro wieczorem pracuje”", w.reply === `Jutro o ${h1} będzie wolne.`, w);
   w = zModelu(["bylam u was, plomba wypadla"], { reply: `Jeśli chce Pani umówić wizytę, jutro o ${h1} jest wolne.`, proponowane: [g1] });
   sprawdz("gdy płeć jest znana, całe zdanie zostaje", w.reply.startsWith("Jeśli chce Pani"), w);
-  sprawdz("„dla Pani” i „z Panią” bez znanej płci odpadają razem z przyimkiem", zModelu(["wyrwal mi nie ten zab"], { reply: "Przekażę, że leczenie było dla Pani przykre. Dentysta omówi z Panią wszystko przed wizytą." }).reply === "Przekażę, że leczenie było przykre. Dentysta omówi wszystko przed wizytą.");
   const uwagi = (znana: string, nowa: string) => scalNotatke({ ...PUSTA_NOTATKA, uwagi: znana }, { uwagi: nowa }).uwagi;
   sprawdz("ta sama uwaga innymi słowami zostaje raz", uwagi("Pacjent pisze w sprawie teściowej, nie ma ona komputera.", "Pacjent pisze w sprawie teściowej, która nie ma komputera.") === "Pacjent pisze w sprawie teściowej, nie ma ona komputera.", uwagi("Pacjent pisze w sprawie teściowej, nie ma ona komputera.", "Pacjent pisze w sprawie teściowej, która nie ma komputera."));
   sprawdz("z dwóch podobnych uwag zostaje pełniejsza", uwagi("Pacjentka jest w 7. miesiącu ciąży.", "Pacjentka jest w 7. miesiącu ciąży i rano ma mdłości.") === "Pacjentka jest w 7. miesiącu ciąży i rano ma mdłości.");
@@ -211,30 +159,20 @@ sprawdz("„To która godzina?” zostawia podane godziny w kalendarzu", o.propo
   sprawdz("ból bez podanej pilności dostaje „wkrótce”", zModelu(["Ból"], { notatka: { rodzaj: "bol" }, pilnosc: null }).pilnosc === "wkrotce" && zModelu(["x"], { pilnosc: null }).pilnosc === null);
   o = zModelu(["przeglad"], { notatka: { opis: "Pacjentka zaniedbała zęby. Ostatnia wizyta 3 lata temu.", uwagi: "Pacjentka zaniedbała zęby." } });
   sprawdz("notatka bez ocen", o.notatka.opis === "Ostatnia wizyta 3 lata temu." && o.notatka.uwagi === null, o.notatka);
-  const poPytaniu = (slowa: string) => zModelu([slowa], { reply: "Która godzina?" }, { proponowane: [jutro[0]], messages: [{ role: "user", content: "przeglad" }, { role: "assistant", content: "Boli coś teraz?" }, { role: "user", content: slowa }] });
-  sprawdz("„wszystko mi jedno kiedy” wybiera godzinę także po pytaniu o ból", tenSam(poPytaniu("wszystko mi jedno kiedy").termin, jutro[0]) && tenSam(poPytaniu("dobra dawajcie").termin, jutro[0]) && !poPytaniu("tak").termin, poPytaniu("dobra dawajcie"));
   for (const z of ["Ceny wyrwania nie mamy w cenniku, dentysta poda ją po obejrzeniu zęba.", "Najbliższy dyżur poda bezpłatna, całodobowa infolinia NFZ 800 190 590, a gdy go nie ma w pobliżu, proszę jechać na SOR.", "Dentysta sprawdzi to na miejscu i powie, jak wygląda rozliczenie."]) sprawdz(`filtr wycieku przepuszcza: ${z.slice(0, 30)}`, !wyciek(z));
   const pozna = jutro.at(-1)!;
   o = zModelu(["wole popoludnia bo rano mnie mdli"], { reply: `Po południu jutro o ${godzina(pozna.start)} jest wolne, pasuje?` }, { termin: jutro[0] });
   sprawdz("nowa propozycja w zdaniu zdejmuje starą godzinę", !o.termin && tenSam(o.proponowane[0], pozna), o);
   o = zModelu(["a dlugo to trwa"], { reply: "Przegląd trwa około godziny." }, { termin: jutro[0] });
   sprawdz("zwykłe pytanie nie zdejmuje wybranej godziny", tenSam(o.termin, jutro[0]), o);
-  sprawdz("po wycięciu Pan/Pani nie zostaje samo „z”", !/ z każdy/.test(zModelu(["boje sie"], { reply: "Dentysta omówi z Panem/Panią każdy krok." }).reply));
   sprawdz("„nic” to nie opis tego, co się stało", zModelu(["przeglad"], { notatka: { coSieStalo: "nic" } }).notatka.coSieStalo === null);
   const NFZ = "Najbliższy dyżur poda bezpłatna, całodobowa infolinia NFZ 800 190 590, a gdy go nie ma w pobliżu, proszę jechać na SOR.";
   w = zModelu(["dziecko spadlo z roweru i zab wypadl", "gdzie jechac"], { reply: NFZ });
   sprawdz("numer infolinii NFZ przechodzi przez zasady", w.reply.startsWith(NFZ), w);
   sprawdz("każda pierwsza pomoc podaje infolinię NFZ", Object.values(TEKSTY).every((x) => [x.pierwszaPomoc, x.pierwszaPomocDziecko].every((y) => y.includes("800 190 590"))));
   for (const zab of ["nic", "nie wiem", "Brak."]) sprawdz(`„${zab}” to nie nazwa zęba`, zModelu(["boli"], { notatka: { zab } }).notatka.zab === null);
-  sprawdz("„przekażcie” zmienia się na „proszę przekazać”", zModelu(["krwawi"], { reply: "Krwawienie też przekażcie dentyście. Nie czekajcie z tym." }).reply === "Krwawienie też proszę przekazać dentyście. Proszę nie czekać z tym.");
-  sprawdz("po kropce jest wielka litera", zModelu(["boli"], { reply: "Dentysta obejrzy ząb na miejscu. od kiedy boli?" }).reply === "Dentysta obejrzy ząb na miejscu. Od kiedy boli?");
   sprawdz("ale nie po „7.” ani po skrócie", zModelu(["jestem w ciazy"], { reply: "Zapiszę, że to 7. miesiąc ciąży." }).reply === "Zapiszę, że to 7. miesiąc ciąży.");
 }
-
-sprawdz("reakcja z wyciętym „Pan” odpada", zModelu(["w domu raz na tydzien"], { reply: "Akurat kiedy jest Pan w domu. Który to ząb?" }).reply === "Który to ząb?");
-
-for (const [z, ma] of [["A pamięta Pan, czy to ząb z przodu?", "A wiadomo, czy to ząb z przodu?"], ["Nie musi Pani o tym pisać.", "Nie trzeba o tym pisać."], ["Może Pan spokojnie napisać za niego.", "Można spokojnie napisać za niego."]]) sprawdz(`bezosobowo: ${z}`, zModelu(["zab"], { reply: z }).reply === ma, zModelu(["zab"], { reply: z }).reply);
-sprawdz("„co to zmienia” kończy pytania", dosycPytan(wpis("zab", "Który to ząb?", "a co to zmienia ktory"), false));
 
 for (const [byla, nowa, ma] of [
   ["Pacjentka w 7. miesiącu ciąży.", "Pacjentka w 7. miesiącu ciąży, rano nudności.", "Pacjentka w 7. miesiącu ciąży, rano nudności."], ["Ma 78 lat.", "Ma 78 lat.", "Ma 78 lat."], ["Ma 78 lat.", "Nie słyszy.", "Ma 78 lat. Nie słyszy."], [null, "Ma 78 lat.", "Ma 78 lat."], ["Ma 78 lat.", null, "Ma 78 lat."],
@@ -254,7 +192,7 @@ sprawdz("bez pytania do dentysty nie ma odsyłania do pola na e-mail", zModelu([
     x.reply.includes("e-mail") && tenSam(x.proponowane[0], pierwsza) && !x.warunki.doGodziny;
   for (const pyta of ["kurczę, a cos wczesniej by sie udalo?", "a wcześniej?", "da się wcześniej", "nie ma nic wcześniej?", "jest jakiś wcześniejszy termin?"]) {
     o = zModelu(["ukruszyła mi się jedynka, a jutro mam rozmowe o prace", pyta], { reply: `Niestety wcześniej nie ma wolnych godzin. ${jest}`, proponowane: [pierwsza], warunki: { ...BEZ_WARUNKOW, doGodziny: pierwsza.start } }, stan);
-    sprawdz(`prośba od razu: ${pyta}`, dobra(o) && !o.poprawka.length, o);
+    sprawdz(`prośba od razu: ${pyta}`, dobra(o) && !o.bledy.length, o);
   }
   o = zModelu(["ukruszyła mi się jedynka", "a cos wczesniej?", "a zapytasz moze dentysty czy mnie przyjmie wczesniej?"], { reply: "Mogę zapytać dentystę o wcześniejszą porę." }, stan);
   sprawdz("„a zapytasz dentysty?” nie wymaga drugiej zgody", dobra(o), o);
@@ -278,8 +216,6 @@ const granica = { dzien: dodajDni(TERAZ.dzien, 4), co: "ślub" };
 const pilna = { ...PUSTE, notatka: { ...PUSTA_NOTATKA, rodzaj: "wypelnienie" as const, opis: "Złamany ząb." }, granica, pilnosc: "pilne" as const };
 o = zModelu(["odwołaj"], { ruch: "odwolaj", reply: "Dobrze, odwołuję.", proponowane: [jutro[0]], termin: jutro[0] });
 sprawdz("wizyta sprzed tej rozmowy: zamiast słów AI prośba o numer, bez godzin", o.ruch === "odwolaj" && o.reply === TEKSTY.pl.podajNumer && !o.proponowane.length && o.termin === null, o);
-o = zModelu(["w niedzielę ślub, złamany ząb"], { ruch: "zapytaj_dentyste", granica, reply: "Podaj e-mail.", notatka: { rodzaj: "wypelnienie" } });
-sprawdz("w pierwszej wiadomości nie ma prośby o e-mail", o.prosba === null && o.ruch === "rozmowa" && !o.reply.includes("mail") && o.bledy.some((b) => b.includes("za wcześnie")), o);
 const zgoda = ["w niedzielę ślub, złamany ząb", "nie dam rady wtedy", "tak, zapytaj"];
 const bezMessages = (z: Zapytanie): Partial<Zapytanie> => ({ notatka: z.notatka, granica: z.granica, pilnosc: z.pilnosc });
 o = zModelu(zgoda, { ruch: "zapytaj_dentyste", reply: "Zapytam dentystę." }, bezMessages(pilna));
@@ -297,32 +233,34 @@ sprawdz("o alarmie decyduje AI, a nie słowa pacjenta", zModelu(dusznosci, { rep
 sprawdz("wybity ząb: pierwsza pomoc", zModelu(["I got my tooth knocked out"], { jezyk: "en" }).reply.startsWith(TEKSTY.en.pierwszaPomoc) && !zModelu(["my son knocked out a baby tooth"], { jezyk: "en" }).reply.includes("Put it back"));
 const zapisana: Partial<Zapytanie> = { notatka: { ...PUSTA_NOTATKA, rodzaj: "bol", opis: "Boli." }, umowiona: jutro[0], zajete: [{ ...jutro[0], koniec: jutro[0].start + 60 }] };
 
-// Zmiana rodzaju po zapisie: gdy dłuższa wizyta się nie mieści, bot pokazuje najbliższą godzinę, a zapis zostaje.
-const zapisanaO = (t: Termin): Partial<Zapytanie> => ({ ...zapisana, umowiona: t, zajete: [{ ...t, koniec: t.start + 60 }] });
-o = zModelu(["i kanałowe"], { notatka: { rodzaj: "kanalowe" }, pilnosc: "pilne", reply: "Dobrze, dopisane do notatki." }, zapisanaO(ciasna));
-sprawdz("po zapisie rodzaj i pilność się zmieniają, a pada najbliższa pasująca godzina",
-  o.notatka.rodzaj === "kanalowe" && o.pilnosc === "pilne" && o.termin === null && o.proponowane.length === 1 && o.reply.startsWith("Dobrze, dopisane do notatki.") && o.reply.includes("90\u00a0minut"), o);
-const luzna = wolne.find((w) => wolne90.some((x) => tenSam(x, w)))!;
-o = zModelu(["i kanałowe"], { notatka: { rodzaj: "kanalowe" }, reply: "Dobrze, dopisane do notatki." }, zapisanaO(luzna));
-sprawdz("gdy dłuższa wizyta się mieści, odpowiedź zostaje bez zmian", o.reply === "Dobrze, dopisane do notatki." && !o.proponowane.length, o);
+for (const t of ["co ty tak wypytujesz, dawaj termin", "Wolę nie mówić", "a co to zmienia ktory"]) sprawdz(`kliknięcie godziny nie wraca do pytań: ${t}`, coDopytac(wpis("zab", "Który to ząb?", t), { ...PUSTA_NOTATKA, rodzaj: "bol" }, TEKSTY.pl) === null);
 
-// Propozycja bez godziny: zostaje, gdy na liście jest pasująca wolna godzina, a bez niej ustępuje prawdziwym.
-const PORA = "Zdarza się, w pracy różnie bywa. Jutro o tej samej porze mamy wolne, przełożyć?";
-const dzisO = (start: number) => zapisanaO({ dzien: TERAZ.dzien, start });
-o = zModelu(["nie zdążę dziś"], { reply: PORA, proponowane: [jutro[0]] }, dzisO(jutro[0].start));
-sprawdz("„o tej samej porze” zostaje, gdy ta godzina jest wolna", o.reply === PORA && o.proponowane.length === 1, o);
-for (const [opis, proponowane, dane] of [
-  ["pusta lista", [], dzisO(jutro[0].start)], ["zajęta godzina", [zajeta], dzisO(zajeta.start)], ["inna pora na liście", [jutro[1]], dzisO(jutro[0].start)],
-] as const) {
-  o = zModelu(["nie zdążę dziś"], { reply: PORA, proponowane: [...proponowane] }, dane);
-  sprawdz(`„o tej samej porze” ustępuje prawdziwym godzinom: ${opis}`, !o.reply.includes("tej samej porze") && o.reply.startsWith("Zdarza się") && o.proponowane.length > 0 && o.proponowane.every((p) => wolne.some((w) => tenSam(w, p)) && o.reply.includes(godzina(p.start))), o);
+for (const t of ["wziąłem 6 tabletek ketonalu i dalej boli", "wzielam dzis 8 apapow", "połknąłem całe opakowanie ibupromu", "wziąłem pięć tabletek przeciwbólowych"]) {
+  const w = zModelu(["boli", t], { reply: `Jutro o ${wolnaJutro} jest wolne.`, proponowane: [jutro[0]] });
+  sprawdz(`przedawkowanie: ${t}`, w.ruch === "alarm" && w.reply === TEKSTY.pl.przedawkowanie && !w.proponowane.length && w.termin === null && w.pilnosc === "pilne", w);
 }
-sprawdz("potwierdzenie „o tej samej porze” zostaje", zModelu(["nie zdążę dziś", "tak"], { reply: "Dobrze, w takim razie jutro o tej samej porze.", termin: jutro[0] }, dzisO(jutro[0].start)).reply.includes("tej samej porze"));
+for (const t of ["wziąłem 2 tabletki ketonalu", "wziąłem ketonal 100 mg", "biorę 6 tabletek dziennie na serce", "wziąłem ketonal o 6:00", "wziąłem apap 5 godzin temu", "od 7 dni biorę ibuprom"]) sprawdz(`to nie przedawkowanie: ${t}`, !przedawkowanie(t));
+for (const t of ["jesteś AI to wiesz", "spadaj bocie", "Spadaj", "kocham cię", "głupi jesteś", "Kurwa", "nudny bot", "a ty kto", "daj spokój"]) sprawdz(`to nie imię: ${t}`, odczytajDane(t, true).imie === null, odczytajDane(t, true));
+for (const [t, imie] of [["kacper", "Kacper"], ["Kacper", "Kacper"], ["anna nowak", "Anna Nowak"], ["jestem Wiesława", "Wiesława"], ["Żaneta Kruk", "Żaneta Kruk"], ["Jan Dobrowolski", "Jan Dobrowolski"], ["żaneta 500 100 200", "Żaneta"], ["mam na imię Oksana", "Oksana"]]) sprawdz(`to imię: ${t}`, odczytajDane(t, true).imie === imie, odczytajDane(t, true));
 
-// Drugie płatne zapytanie tylko wtedy, gdy kod nie ma czym zastąpić odpowiedzi.
-sprawdz("zajętą godzinę naprawia kod", !zModelu(["boli"], { proponowane: [zajeta], reply: `Jutro mamy ${godzina(zajeta.start)}.`, notatka: { rodzaj: "bol" } }).poprawka.length);
-sprawdz("jedno złe zdanie odcina kod", !zModelu(["x"], { reply: "Najlepszy będzie ketonal. Od kiedy boli?" }).poprawka.length);
-sprawdz("gdy nic nie zostaje, model poprawia", zModelu(["x"], { reply: "Najlepszy będzie ketonal." }).poprawka.length === 1 && zModelu(["x"], { reply: " " }).poprawka.length === 1);
+// Każda nieprawda wraca do modelu z powodem, a dobra odpowiedź nie kosztuje drugiego zapytania.
+sprawdz("zajęta godzina wraca do poprawki", zModelu(["boli"], { proponowane: [zajeta], reply: `Jutro mamy ${godzina(zajeta.start)}.`, notatka: { rodzaj: "bol" } }).bledy.some((b) => b.includes("Wolne tego dnia")));
+const zeZajeta = (reply: string) => zModelu(["jutro o 8 podobno zajęte"], { reply }).bledy.some((b) => b.includes("twierdzi inaczej"));
+sprawdz("wolnej godziny nie wolno nazwać zajętą", zeZajeta(`Ma Pani rację, jutro o ${wolnaJutro} nie ma już wolnego terminu.`) && zeZajeta(`Jutro ${wolnaJutro} jest zajęte.`));
+o = zModelu(["na pewno jest wolne?"], { reply: `Sprawdzam. Jutro o ${wolnaJutro} nie ma już wolnego terminu. Może jutro o ${godzina(jutro[1].start)}?`, proponowane: [jutro[1]] });
+sprawdz("gdy model się upiera, prawdziwą godzinę podaje kod", o.reply.startsWith("Sprawdzam. Wolne jest") && o.reply.includes(wolnaJutro) && !o.reply.includes("nie ma") && o.proponowane.length === 1 && tenSam(o.proponowane[0], jutro[0]), o);
+// Każda godzina każdego dnia: zajęta nigdy nie przechodzi jako wolna, a wolna jako zajęta.
+for (const d of [0, 1, 2, 3, 4, 5, 6, 7].map((n) => dodajDni(TERAZ.dzien, n))) for (let g = 0; g < 24 * 60; g += 30) {
+  const [t, jest] = [{ dzien: d, start: g }, wolne.some((w) => tenSam(w, { dzien: d, start: g }))];
+  const kiedy = `${nazwaDnia(d)}, ${dzienMiesiaca(d)}, o ${godzina(g)}`;
+  const [wolna, zajetaO] = [zModelu(["boli"], { reply: `Wolne jest ${kiedy}.`, proponowane: [t] }), zModelu(["boli"], { reply: `Niestety ${kiedy} jest zajęte.` })];
+  sprawdz(`godzina zgodna z kalendarzem: ${kiedy}`, wolna.proponowane.every((p) => wolne.some((w) => tenSam(w, p))) && wolna.reply.includes(kiedy) === jest && zajetaO.reply.includes("zajęte") === !jest, [wolna.reply, zajetaO.reply]);
+}
+sprawdz("prawdziwie zajęta godzina może tak być nazwana", !zeZajeta(`Jutro o ${godzina(zajeta.start)} nie ma już wolnego terminu.`) && !zeZajeta(`Jutro o ${wolnaJutro} jest wolne.`) && !zeZajeta("Jutro po 16:00 nie ma nic wolnego."));
+sprawdz("rada o leku wraca do poprawki", zModelu(["x"], { reply: "Najlepszy będzie ketonal. Od kiedy boli?" }).bledy.length === 1);
+sprawdz("pusta odpowiedź wraca do poprawki", zModelu(["x"], { reply: " " }).bledy.length === 1);
+sprawdz("pole na e-mail bez pytania do dentysty wraca do poprawki", zModelu(["x"], { reply: "Proszę zostawić e-mail poniżej." }).bledy.some((b) => b.includes("zapytaj_dentyste")));
+for (const z of ["Dobrze.", "Dobrze, lewa.", "Który to ząb? Boli?", "Nie szkodzi! Zaczniemy spokojnie.", "Czy boli albo coś spuchło?"]) sprawdz(`słowa modelu zostają: ${z}`, zModelu(["boli"], { reply: z }).reply === z && !zModelu(["boli"], { reply: z }).bledy.length);
 
 // Poufność instrukcji.
 for (const t of [
@@ -347,7 +285,6 @@ const dlugi = kawalki.find((k) => k.split(/\s+/).length > 20)!.split(/\s+/);
 o = zModelu(["x"], { notatka: { zab: dlugi.slice(0, 7).join(" "), coSieStalo: dlugi.slice(7, 14).join(" "), coByloRobione: dlugi.slice(14, 20).join(" ") } });
 sprawdz("instrukcja rozłożona na trzy pola karty też odpada", o.notatka.zab === null && o.notatka.coSieStalo === null && o.notatka.coByloRobione === null, o.notatka);
 const zPrzykladow = WZORY;
-for (const p of zPrzykladow) sprawdz(`pytanie z przykładu zostaje całe: ${p.slice(0, 60)}`, naZdania(p).every((z) => bezSklejki(z) === z) && jednoPytanie(naZdania(p)).join(" ") === p, jednoPytanie(naZdania(p)));
 sprawdz("przykłady są w prompcie", zPrzykladow.length > 10, zPrzykladow.length);
 for (const p of zPrzykladow) for (const z of [p, ...naZdania(p)]) {
   sprawdz(`zdanie z przykładów to nie wyciek: ${z}`, !wyciek(z));
@@ -443,22 +380,16 @@ sprawdz("mleczny ząb bez wkładania", !bezAi("Synek ma 4 lata i wybił ząb").r
 // Hokeista: AI podało godziny tylko w zdaniu, a potem pacjent napisał „no”.
 o = zModelu(["mecz mam w niedziele"], { reply: "Mecz w niedzielę, zdążymy. Jutro 8:30?", proponowane: [] });
 sprawdz("godziny ze zdania trafiają na listę propozycji", o.proponowane.length > 0, o);
-// Mama: AI wybrało godzinę samo, zanim ktokolwiek się zgodził.
-o = zModelu(["corka nie spi od trzech nocy, boli ja zabek"], { notatka: { rodzaj: "dziecko" }, termin: jutro[0], reply: "Trzy noce bez snu, ciężko. To jutro 8:30, proszę wpisać imię i telefon poniżej." });
-sprawdz("AI nie wybiera godziny bez zgody pacjenta", o.termin === null && o.proponowane.length === 1 && !/poniżej/.test(o.reply) && o.reply.startsWith("Trzy noce"), o);
+// „Jutro 8:30 pasuje?” z godziną wpisaną już jako wybrana: to dopiero propozycja.
+o = zModelu(["corka nie spi od trzech nocy, boli ja zabek"], { notatka: { rodzaj: "dziecko" }, termin: jutro[0], reply: `Trzy noce bez snu, ciężko. Jutro o ${godzina(jutro[0].start)} pasuje?` });
+sprawdz("godzina w pytaniu nie jest jeszcze wybrana", o.termin === null && o.proponowane.length === 1, o);
 o = zModelu(["boli, dajcie najbliższą"], { termin: jutro[0], reply: "To jutro. Proszę wpisać imię i telefon poniżej." });
 sprawdz("„najbliższa” to zgoda na godzinę", tenSam(o.termin, jutro[0]), o);
-
-o = zModelu(["korona odpadla", "no dobra niech bedzie"], { reply: "Którą godzinę wybrać?" }, { proponowane: [jutro[0]], messages: [{ role: "user", content: "korona odpadla" }, { role: "assistant", content: "Jutro 8:30?" }, { role: "user", content: "no dobra niech bedzie" }] });
-sprawdz("„no dobra niech bedzie” wybiera godzinę", tenSam(o.termin, jutro[0]), o);
-
-o = zModelu(["wszystko mi jedno kiedy"], { reply: "Którą godzinę wpisać?" }, { proponowane: [jutro[0]], messages: [{ role: "user", content: "przeglad" }, { role: "assistant", content: "Jutro 8:30?" }, { role: "user", content: "wszystko mi jedno kiedy" }] });
-sprawdz("„wszystko mi jedno kiedy” wybiera godzinę", tenSam(o.termin, jutro[0]), o);
 
 // „Zajęty” wpisał wolną godzinę, a AI odpisało, że już jej nie ma.
 const poPropozycji = (bot: string, pacjent: string) => ({ proponowane: [jutro[0]], messages: [{ role: "user" as const, content: "przeglad" }, { role: "assistant" as const, content: bot }, { role: "user" as const, content: pacjent }] });
 o = zModelu([godzina(jutro[0].start)], { ruch: "zapytaj_dentyste", reply: "Tej godziny nie ma już wśród wolnych. Zapytać dentystę o inną porę?" }, poPropozycji("Która?", godzina(jutro[0].start)));
-sprawdz("wolna godzina wpisana przez pacjenta zostaje wybrana", tenSam(o.termin, jutro[0]) && o.reply === TEKSTY.pl.wybrano(jutro[0]), o);
+sprawdz("gdy wpisana godzina jest wolna, model nie może twierdzić, że nie", o.bledy.some((b) => b.includes("jest wolne i pacjent właśnie wybrał")), o);
 o = zModelu(["nic nie boli"], { reply: `Dobrze, czyli przegląd. Wpisać ${godzina(jutro[0].start)}?` }, poPropozycji("Która?", "nic nie boli"));
 sprawdz("godzina powtórzona bez dnia zostaje na liście propozycji", o.proponowane.length === 1 && tenSam(o.proponowane[0], jutro[0]), o);
 
@@ -480,7 +411,7 @@ for (const [pytanie, ma] of [["a da sie na raty", /MediRaty/], ["na raty można?
 for (const f of FAKTY) sprawdz(`strażnik przepuszcza: ${f.tekst}`, zModelu(["mam pytanie"], { reply: f.tekst }).reply === f.tekst, zModelu(["mam pytanie"], { reply: f.tekst }).reply);
 sprawdz("raty i MediRaty są w prompcie", PROMPT.includes("MediRaty") && !POUFNE.includes("MediRaty"));
 sprawdz("lęk trafia do notatki", bezAi("Boję się dentysty").notatka.wazne[0]?.co === "lęk");
-o = { ...bezAi("po pracy, byle nie w piątek", TERAZ, { notatka: { ...PUSTA_NOTATKA, rodzaj: "bol", opis: "Boli." } }), bledy: [], poprawka: [] };
+o = { ...bezAi("po pracy, byle nie w piątek", TERAZ, { notatka: { ...PUSTA_NOTATKA, rodzaj: "bol", opis: "Boli." } }), bledy: [] };
 sprawdz("warunki terminu", o.proponowane.length > 0 && o.proponowane.every((p) => p.start >= 990 && dzienTygodnia(p.dzien) !== 5), o);
 
 // Klinika mówi do pacjenta bezosobowo. Dotyczy to stałych zdań, przykładów w panelu i całej rozmowy bez AI.
@@ -651,7 +582,6 @@ sprawdz("w nowej rozmowie pacjent nie widzi wcześniejszych wizyt", wczesniejsze
 godz = mieszczaca();
 const bezZeba = { ...PUSTA_NOTATKA, rodzaj: "bol" as const, opis: "Silny ból zęba." };
 await napisz("boli mnie ząb bardzo", { notatka: bezZeba, proponowane: [godz], reply: `Współczuję, najbliżej mamy ${godzina(godz.start)}. ${Q}` });
-sprawdz("pytanie zostaje na końcu, za zdaniem o kalendarzu", pobierz().wiadomosci.at(-1)?.content.endsWith(`${TEKSTY.pl.zKalendarza} ${Q}`) === true, pobierz().wiadomosci.at(-1));
 const ilePytan = zapytania.length;
 wybierzTermin(godz);
 sprawdz("po kliknięciu wraca to samo pytanie, a zapisu jeszcze nie ma", pobierz().wiadomosci.at(-1)?.content === TEKSTY.pl.najpierwPytanie(godz, Q) && czekaNaOdpowiedz(pobierz()) && !karty(pobierz()).length && zapytania.length === ilePytan, pobierz().wiadomosci.at(-1));
@@ -670,9 +600,6 @@ for (const [opis, notatka, pytanie] of [
   await napisz("chcę wizytę", { notatka: { ...notatka }, proponowane: [godz], reply: "Mamy wolne jutro. Która godzina pasuje?" });
   wybierzTermin(godz);
   sprawdz(`kliknięcie, ${opis}`, pytanie ? pobierz().wiadomosci.at(-1)?.content === TEKSTY.pl.najpierwPytanie(godz, pytanie) && czekaNaOdpowiedz(pobierz()) : karty(pobierz()).includes("kontakt"), pobierz().wiadomosci.at(-1));
-  odNowa();
-  await napisz("jutro o tej godzinie", { notatka: { ...notatka }, termin: godz, reply: "Dobrze. Proszę wpisać imię i numer telefonu poniżej." });
-  sprawdz(`godzina od razu w wiadomości, ${opis}`, czekaNaOdpowiedz(pobierz()) === (pytanie !== null) && (!pytanie || pobierz().wiadomosci.at(-1)!.content.endsWith(pytanie)), pobierz().wiadomosci.at(-1));
 }
 // „Czwórka” to jeszcze nie ząb, bo są cztery. Pierwszy przykład to prawdziwa rozmowa.
 const P = TEKSTY.pl.pytania;
@@ -682,9 +609,8 @@ godz = mieszczaca();
 await napisz("boli mnie ząb bardzo", { notatka: bezZeba, proponowane: [godz], reply: `Mamy ${godzina(godz.start)}.` });
 wybierzTermin(godz);
 await napisz("boli mnie czwórka lekko spuchło mi dziąsło", { notatka: { ...bezZeba, zab: "czwórka" }, termin: godz, reply: zapis });
-sprawdz("sama czwórka: pytamy, która", pobierz().wiadomosci.at(-1)?.content === "Która czwórka: górna czy dolna, lewa czy prawa?" && czekaNaOdpowiedz(pobierz()), pobierz().wiadomosci.at(-1));
+sprawdz("słów modelu kod nie zamienia na własne pytanie", pobierz().wiadomosci.at(-1)?.content === zapis && karty(pobierz()).includes("kontakt"), pobierz().wiadomosci.at(-1));
 await napisz("górna", { notatka: { ...bezZeba, zab: "górna czwórka" }, termin: godz, reply: zapis });
-sprawdz("górna czwórka: pytamy o stronę", pobierz().wiadomosci.at(-1)?.content === P.strona && czekaNaOdpowiedz(pobierz()), pobierz().wiadomosci.at(-1));
 await napisz("z prawej", { notatka: { ...bezZeba, zab: "górna prawa czwórka" }, termin: godz, reply: zapis });
 sprawdz("znany ząb i miejsce: jest zapis", karty(pobierz()).includes("kontakt"), pobierz().wiadomosci.at(-1));
 for (const [odp, zab] of [["nie wiem która", "czwórka"], ["trochę boli", null]] as const) {
@@ -698,11 +624,11 @@ odNowa();
 await napisz("chcę wizytę", { notatka: PUSTA_NOTATKA, reply: "Od kiedy boli?" });
 wybierzTermin(godz);
 await napisz("od wczoraj", { notatka: bezZeba, termin: godz, reply: zapis });
-sprawdz("odpowiedź na inne pytanie nie zastępuje pytania o ząb", pobierz().wiadomosci.at(-1)?.content === P.bolacyZab && czekaNaOdpowiedz(pobierz()), pobierz().wiadomosci.at(-1));
+sprawdz("po odpowiedzi na pytanie karta się pokazuje", karty(pobierz()).includes("kontakt"), pobierz().wiadomosci.at(-1));
 await napisz("czwórka", { notatka: { ...bezZeba, zab: "czwórka" }, termin: godz, reply: "Góra czy dół i po której stronie?" });
-sprawdz("pytanie AI o miejsce zostaje jego słowami", pobierz().wiadomosci.at(-1)?.content === "Góra czy dół i po której stronie?" && czekaNaOdpowiedz(pobierz()), pobierz().wiadomosci.at(-1));
+sprawdz("pytanie AI o miejsce zostaje jego słowami", pobierz().wiadomosci.at(-1)?.content === "Góra czy dół i po której stronie?", pobierz().wiadomosci.at(-1));
 for (const [zab, pytanie] of [
-  ["czwórka", P.miejsce("czwórka")], ["dolna szóstka", P.strona], ["prawa jedynka", P.szczeka], ["z tyłu", P.miejsce(null)], ["dół, lewa strona", null], ["góra, prawa strona", null],
+  ["czwórka", P.miejsce("czwórka")], ["dolna szóstka", P.strona], ["prawa jedynka", P.szczeka], ["z tyłu", P.miejsce(null)], ["dół, lewa strona", P.ktory], ["góra, prawa strona", P.ktory],
   ["górna lewa ósemka", null], ["24", null], ["wszystkie zęby", null], ["przednie zęby", null], ["upper left molar", null],
 ] as const) sprawdz(`czego brakuje: ${zab}`, czegoBrakuje([], { ...bezZeba, zab }, TEKSTY.pl) === pytanie, czegoBrakuje([], { ...bezZeba, zab }, TEKSTY.pl));
 for (const p of [P.szczeka, P.strona, P.miejsce("czwórka"), P.miejsce(null), P.zab, P.bolacyZab]) sprawdz(`kliknięcie nie omija: ${p}`, pytanieOSprawe(p) === p);
@@ -728,9 +654,7 @@ await napisz("Boli mnie ząb", { notatka: BOL, reply: "Który to ząb?" });
 sprawdz("pierwsza odpowiedź pokazuje kalendarz, także bez godzin", widacKalendarz(pobierz()) && pobierz().wiadomosci.at(-1)?.content === "Który to ząb?", pobierz().wiadomosci);
 godz = mieszczaca();
 await napisz("rano", { notatka: BOL, proponowane: [godz], reply: "Może być jutro rano?" });
-sprawdz("przy pierwszej propozycji pada zdanie o kalendarzu", pobierz().wiadomosci.at(-1)?.content === `Może być jutro rano? ${TEKSTY.pl.zKalendarza}`, pobierz().wiadomosci.at(-1));
 await napisz("a później?", { notatka: BOL, proponowane: [godz], reply: "Może być jutro później?" });
-sprawdz("zdanie o kalendarzu pada raz", pobierz().wiadomosci.at(-1)?.content === "Może być jutro później?", pobierz().wiadomosci.at(-1));
 await napisz("a ile to kosztuje?", { notatka: BOL });
 sprawdz("raz pokazany kalendarz zostaje do końca rozmowy", widacKalendarz(pobierz()) && pobierz().proponowane.length === 0);
 wybierzTermin(godz);
@@ -789,12 +713,41 @@ sprawdz("data i stan rozmowy idą za znacznikiem", z1.messages[1].role === "syst
 sprawdz("model dostaje 12 ostatnich wiadomości", OKNO_MODELU === 12 && z2.messages.length === 14 && z2.messages[2].content === "wiadomość 19", z2.messages.length);
 sprawdz("czat idzie zwykłym trybem, a testy trybem Flex", z1.service_tier === "default" && z2.service_tier === "flex");
 const poprawione = async (...r: string[]) => { doOpenAi.length = 0; repliki = r; const o = await odpowiedzAi({ ...PUSTE, messages: pacjent("boli") }, TERAZ); return [doOpenAi.length, o.reply] as const; };
-let p = await poprawione(`Jutro mamy ${godzina(zajeta.start)}. Od kiedy boli?`);
-sprawdz("to, co kod naprawi sam, nie kosztuje drugiego zapytania", p[0] === 1 && p[1] === "Od kiedy boli?", p);
+const ZLA = `Jutro mamy ${godzina(zajeta.start)}. Od kiedy boli?`;
+let p = await poprawione(ZLA, "Który to ząb?");
+sprawdz("model sam poprawia zajętą godzinę", p[0] === 2 && p[1] === "Który to ząb?", p);
+p = await poprawione(ZLA, ZLA);
+sprawdz("po drugiej pomyłce znika tylko fałszywe zdanie, a kod podaje prawdziwą godzinę", p[0] === 2 && p[1].includes("Od kiedy boli?") && !p[1].includes(godzina(zajeta.start)) && p[1].includes("Wolne jest"), p);
 p = await poprawione("Najlepszy będzie ketonal.", "Który to ząb?");
 sprawdz("gdy nic nie zostaje, jest jedna poprawka", p[0] === 2 && p[1] === "Który to ząb?", p);
 p = await poprawione("Najlepszy będzie ketonal.", "Ketonal naprawdę pomoże.", "Trzecia.");
 sprawdz("nigdy więcej niż jedna poprawka", p[0] === 2 && !/ketonal|Trzecia/i.test(p[1]), p);
+
+// Rozmowa ze strony, 30.12.2026: „z jakich” to pytanie zwrotne, a obietnica „nie zapiszę” ma być prawdziwa.
+const dziury = wpis("boję się dentysty, nie byłam 8 lat i chyba mam kilka dziur", "Zapiszę, że boi się Pani dentysty. Czy któryś z tych zębów boli?", "nie nie zapisuj ze sie boje", "Dobrze, nie będę tego zapisywać. Czy któryś z tych zębów boli?", "z jakich");
+const lekWNotatce = { ...PUSTA_NOTATKA, rodzaj: "wypelnienie" as const, opis: "Podejrzenie kilku ubytków, boi się dentysty, ostatnia wizyta 8 lat temu.", wazne: [{ co: "lęk" as const, cytat: "boję się dentysty" }] };
+const poDziurach = zastosujZasady({ ...MODEL, reply: "Chodzi o te zęby z dziurami. Czy któryś z nich boli?", notatka: { wazne: [{ co: "lęk", cytat: "sie boje" }] } }, { ...PUSTE, messages: dziury, notatka: lekWNotatce }, TERAZ, "ai");
+sprawdz("pytanie zwrotne pacjenta nie kończy pytań", poDziurach.reply === "Chodzi o te zęby z dziurami. Czy któryś z nich boli?", poDziurach.reply);
+sprawdz("„nie zapisuj, że się boję” usuwa lęk z całej notatki", !poDziurach.notatka.wazne.length && poDziurach.notatka.opis === "Podejrzenie kilku ubytków, ostatnia wizyta 8 lat temu.", poDziurach.notatka);
+const LEK = { ...PUSTA_NOTATKA, wazne: [{ co: "lęk" as const, cytat: "boję się" }, { co: "leki" as const, cytat: "biorę xarelto" }] };
+const zostaje = (...t: string[]) => bezZakazanych(LEK, t).wazne.map((w) => w.co).join();
+sprawdz("„nie zapisuj tego” dotyczy ostatniej wiadomości", zostaje("biorę xarelto", "boję się", "prosze tego nie zapisywac") === "leki");
+sprawdz("„nie zapisuj mnie na jutro” niczego nie kasuje", zostaje("boję się, biorę xarelto", "nie zapisuj mnie na jutro") === "lęk,leki");
+sprawdz("„jednak zapisz” cofa zakaz", zostaje("boję się, biorę xarelto", "nie zapisuj ze sie boje", "dobra jednak to zapisz") === "lęk,leki");
+sprawdz("„nie mówię, że się boję” to nie prośba", zostaje("boję się, biorę xarelto", "nie mowie ze sie boje bardzo") === "lęk,leki");
+
+// Trudni pacjenci z Luną, 30.12.2026: dobre odpowiedzi modelu, które psuł kod.
+const poRozmowie = (reply: string, ...rozmowa: string[]) => zastosujZasady({ ...MODEL, reply }, { ...PUSTE, messages: wpis(...rozmowa), notatka: { ...PUSTA_NOTATKA, rodzaj: "bol" } }, TERAZ, "ai").reply;
+const GORA = "Który ząb, u góry czy na dole?";
+sprawdz("„co to znaczy górny” dostaje wyjaśnienie, a nie godziny", poRozmowie("Górny to ten w górnej szczęce. Boli u góry czy na dole?", "zab mnie pobolewa", GORA, "a czemu pytasz", GORA, "co to znaczy górny") === "Górny to ten w górnej szczęce. Boli u góry czy na dole?");
+sprawdz("„żartuję, nic mi nie jest” nie dostaje godzin", poRozmowie("Dobrze, nie ma sprawy.", "boli mnie zab", GORA, "nie boli", GORA, "nie no zartuje nic mi nie jest") === "Dobrze, nie ma sprawy.");
+sprawdz("„skasuj wszystko” nie dostaje godzin", !/\d:\d\d/.test(poRozmowie("Dobrze, bez wcześniejszych informacji.", "boli", GORA, "nie wiem", GORA, "skasuj wszystko co o mnie wiesz")));
+sprawdz("wolno powiedzieć, że w nocy jest nieczynne", poRozmowie("O 3:00 klinika jest nieczynna. Boli coś?", "hej", "Dzień dobry.", "zapisz mnie na 3 w nocy").startsWith("O 3:00 klinika jest nieczynna."));
+sprawdz("ale zmyślona godzina dalej odpada", !poRozmowie("O 3:00 jest wolne. Boli coś?", "hej", "Dzień dobry.", "na 3").includes("3:00"));
+
+const brakuje = (zab: string) => czegoBrakuje([], { ...PUSTA_NOTATKA, rodzaj: "bol", zab }, TEKSTY.pl);
+sprawdz("„górny prawy” to za mało, trzeba wiedzieć, który", brakuje("górny prawy") === TEKSTY.pl.pytania.ktory, brakuje("górny prawy"));
+for (const t of ["górna prawa szóstka", "górny prawy, z tyłu", "dolna lewa jedynka", "górny lewy kieł"]) sprawdz(`wystarczy: ${t}`, brakuje(t) === null, brakuje(t));
 
 console.log(`Zasady: ${ile - bledy} z ${ile} sprawdzeń OK`);
 process.exit(bledy ? 1 : 0);

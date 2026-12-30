@@ -206,7 +206,7 @@ export function zrozumBezAi(dane: Zapytanie, teraz: Termin): Rozumienie {
   if (rodzaj && rodzaj !== znany) {
     const lek = rodzaj === "konsultacja" && wazne.some((w) => w.co === "lęk");
     const wstep = [
-      lek ? "Dobrze o tym wiedzieć. Dentysta przeczyta to przed wizytą i zacznie spokojnie." : PIERWSZE_ZDANIE[rodzaj],
+      lek ? "Zaczniemy spokojnie, na początek można tylko obejrzeć zęby." : PIERWSZE_ZDANIE[rodzaj],
       nowaGranica && `Poszukajmy godziny jeszcze przed ${OKAZJE.find(([co]) => co === nowaGranica.co)?.[1]}.`,
     ].filter(Boolean).join(" ");
     const o = dane.termin ? wynik(wstep) : saWarunki(noweWarunki) ? proponuj(wstep) : wynik(`${wstep} ${PYTAM_O_PORE}`);

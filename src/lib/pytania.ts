@@ -14,14 +14,12 @@ const PROSI = /^(?:prosze|trzeba|wystarczy) (?:jeszcze |tylko )*(?:powiedziec|na
 export const pytanieOSprawe = (reply: string): string | null =>
   naZdania(reply).findLast((z) => (z.endsWith("?") || PROSI.test(uprosc(z))) && !O_TERMIN.test(uprosc(z))) ?? null;
 
-/** Czy to pytanie o to, który ząb albo gdzie leży. */
-export const oKtoryZab = (pytanie: string) =>
-  /\bktor\w* (?:to )?z[ae]b|\bwiadomo ktor|\bz (?:przodu|tylu)\b|\bgor|\bdol|\bstron|\bpraw|\blew|which tooth|\b(?:upper|lower|left|right|side)\b|який зуб|якого зуба|верхн|нижн|вгорі|ліворуч|боку/.test(uprosc(pytanie));
-
 /** Przy tych wizytach dentysta musi wiedzieć, o który ząb chodzi. */
 const O_ZAB: Rodzaj[] = ["bol", "wypelnienie", "kanalowe", "bonding", "licowka", "implant"];
 
 const NAZWA = /jedynka|dwójka|trójka|czwórka|piątka|szóstka|siódemka|ósemka/i;
+/** Jedynka i szóstka to inne leczenie, więc „górny prawy” to za mało. Bez nazwy wystarczy przód albo tył. */
+const KTORY = /jedynk|dwojk|trojk|czwork|piatk|szostk|siodemk|osemk|przod|przedn|\btyl|\bkiel|\bkly|trzonow|siekacz|madrosc|\b(?:front|back|molar|canine|incisor|wisdom)|перед|зад/;
 const SZCZEKA = /\bgor|\bdol|\b(?:upper|lower|top|bottom)\b|верхн|нижн/;
 const STRONA = /\bpraw|\blew|\b(?:left|right)\b|прав|лів|лив/;
 /** Kilka zębów naraz albo numer z karty, np. 24, w którym jest już i szczęka, i strona. */
@@ -32,7 +30,8 @@ function oMiejsce(zab: string, t: Teksty): string | null {
   const opis = uprosc(zab);
   if (BEZ_MIEJSCA.test(opis)) return null;
   const [szczeka, strona] = [SZCZEKA.test(opis), STRONA.test(opis)];
-  if (szczeka) return strona ? null : t.pytania.strona;
+  if (szczeka && strona) return KTORY.test(opis) ? null : t.pytania.ktory;
+  if (szczeka) return t.pytania.strona;
   return strona ? t.pytania.szczeka : t.pytania.miejsce(zab.match(NAZWA)?.[0].toLowerCase() ?? null);
 }
 
@@ -52,28 +51,15 @@ const nieWie = (wiadomosci: WpisRozmowy[]) =>
 const NIE_CHCE =
   /\bnie (?:chce|bede|mam czasu|mam ochoty)\b.{0,25}(?:podaw|mow|pis|odpowiad|na pytan)|\bwol\w+ nie (?:mowic|pisac|podawac)|\bnie pytaj|(?:\btyle|z tymi|dosc|przestan\w*) .{0,12}pyta|wypytuj|\bdawaj(?:cie)? (?:mi )?(?:ten |jakis )?(?:termin|godzin)|\bpo prostu\b.{0,25}(?:termin|zapis|umow)|\bprosze juz\b|nieistotn|niewazne|\bco to (?:zmienia|za roznica)|(?:powiem|porozmawi\w+|opowiem).{0,25}(?:dentyst|na miejscu)|dentysta (?:sam )?(?:zobaczy|sprawdzi)|spierdal|just book|stop asking/;
 
-const KLIKNIECIE = /^(?:Pasuje mi|I would like|Мені підходить) /;
-
-/** Pacjent nie chce odpowiadać albo pytania nic nie dają. Wtedy lepsza wizyta bez szczegółów niż przesłuchanie. */
-export function dosycPytan(wiadomosci: Pick<WpisRozmowy, "role" | "content">[], postep: boolean): boolean {
-  if (wiadomosci.some((w) => (w.role === "user" || w.role === "prywatne") && NIE_CHCE.test(uprosc(w.content)))) return true;
-  // Liczą się tylko pytania, na które pacjent coś odpisał. Kliknięcie godziny to nie odpowiedź ani unik.
-  const zadane = wiadomosci.flatMap((w, i) => {
-    const odpowiedz = wiadomosci[i + 1];
-    return w.role === "assistant" && odpowiedz && !KLIKNIECIE.test(odpowiedz.content) ? (pytanieOSprawe(w.content) ?? []) : [];
-  });
-  // To samo pytanie drugi raz z rzędu bez skutku: trzeci raz nikt już nie odpowie.
-  const sens = (z?: string) => uprosc(z ?? "").replace(/^.*(?=\b(?:czy|ktor\w*|gdzie|od kiedy)\b)/u, "").replace(/^czy /, "").replace(/\b(?:teraz|jeszcze|i|a)\b|[^\p{L} ]/gu, "").replace(/\s+/g, " ").trim();
-  const wKolko = zadane.length >= 2 && sens(zadane.at(-1)).includes(" ") && zadane.slice(0, -1).some((z) => sens(z) === sens(zadane.at(-1)));
-  return zadane.length >= 6 || (!postep && (zadane.length >= 4 || wKolko || zadane.filter(oKtoryZab).length >= 2));
-}
-
 /** Czego dentysta jeszcze nie wie, a powinien, zanim wizyta się zapisze. */
 export const czegoBrakuje = (wiadomosci: WpisRozmowy[], notatka: Notatka, t: Teksty): string | null => (nieWie(wiadomosci) ? null : brakujace(notatka, t));
 
-/** Pacjent kliknął godzinę. Najpierw liczy się pytanie, które asystent już zadał, a kliknięcie je ominęło. */
+/**
+ * Pacjent kliknął godzinę w kalendarzu, więc odpowiada kod, a nie AI. Najpierw liczy się pytanie, które asystent już zadał,
+ * a kliknięcie je ominęło. Kto nie chciał odpowiadać, nie dostaje żadnego.
+ */
 export function coDopytac(wiadomosci: WpisRozmowy[], notatka: Notatka, t: Teksty): string | null {
-  if (dosycPytan(wiadomosci, false)) return null;
+  if (wiadomosci.some((w) => (w.role === "user" || w.role === "prywatne") && NIE_CHCE.test(uprosc(w.content)))) return null;
   const ostatnia = wiadomosci.at(-1);
   return (ostatnia?.role === "assistant" ? pytanieOSprawe(ostatnia.content) : null) ?? czegoBrakuje(wiadomosci, notatka, t);
 }

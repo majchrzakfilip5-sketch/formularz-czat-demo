@@ -38,7 +38,7 @@ export type Teksty = {
   /** Godzina już czeka, ale dentysta musi najpierw wiedzieć jedną rzecz. */
   najpierwPytanie: (t: Termin, pytanie: string) => string;
   /** Pytania kodu, gdy asystent sam o to nie zapytał. */
-  pytania: Record<"sprawa" | "bolacyZab" | "zab" | "szczeka" | "strona", string> & { miejsce: (nazwa: string | null) => string };
+  pytania: Record<"sprawa" | "bolacyZab" | "zab" | "ktory" | "szczeka" | "strona", string> & { miejsce: (nazwa: string | null) => string };
   prosbaWyslana: string;
   /** Kieruje do pola na e-mail. Mówi to tylko wersja bez AI, model robi to własnymi słowami. */
   poleEmail: string;
@@ -47,8 +47,6 @@ export type Teksty = {
   /** Prawdziwe godziny w miejsce zmyślonych albo zajętych. */
   /** Z dzisiejszą datą mówi „jutro”, a nie „we wtorek, 29 grudnia”. */
   proponuje: (terminy: Termin[], dzis?: string) => string;
-  /** Dopisywane do pierwszej propozycji godzin w rozmowie. */
-  zKalendarza: string;
   /** Rodzaj wizyty się zmienił i wybrana godzina jest dla niej za krótka. */
   nieZmiesciSie: (minuty: number, t: Termin) => string;
   /** Odpowiedź na próby wyciągnięcia albo zmiany instrukcji. Model takich wiadomości nie dostaje. */
@@ -78,6 +76,8 @@ export type Teksty = {
   pierwszaPomocDziecko: string;
   /** Kto ma jechać na dyżur, nie dostaje już zwykłych godzin. */
   naDyzur: string;
+  /** Pacjent wziął naraz dużo tabletek przeciwbólowych. Tu nie ma miejsca na słowa modelu. */
+  przedawkowanie: string;
   /** Gdy AI ogłosi alarm, ale nie poda numeru 112. */
   alarm: string;
   /** Gdy ze słów modelu nic nie zostało, mówi za niego kod. */
@@ -90,14 +90,20 @@ const ALARM = {
   uk: "Спершу зателефонуйте 112 або їдьте до найближчого відділення невідкладної допомоги. Візит можна записати пізніше.",
 };
 
+const PRZEDAWKOWANIE = {
+  pl: "To może być za duża dawka, nawet jeśli samopoczucie jest dobre. Proszę nie brać kolejnych tabletek i od razu zadzwonić pod 112 albo do lekarza. Zębem zajmiemy się zaraz potem.",
+  en: "This may be too high a dose, even if you feel fine. Please take no more tablets and call 112 or a doctor right away. We will take care of the tooth right after that.",
+  uk: "Це може бути завелика доза, навіть якщо самопочуття добре. Не приймайте більше таблеток і відразу зателефонуйте 112 або лікарю. Зубом займемося одразу після цього.",
+};
+
 export const TEKSTY: Record<Jezyk, Teksty> = {
   pl: {
     chce: (t) => `Pasuje mi ${opisTerminu(t)}`,
     wybrano: (t) => `To ${kiedyDokladnie(t)}. Proszę wpisać imię i telefon poniżej.`,
     najpierwPytanie: (t, pytanie) => `To ${kiedyDokladnie(t)}. Przed zapisem jeszcze krótkie pytanie. ${pytanie}`,
-    pytania: { sprawa: "Boli coś czy to raczej przegląd?", bolacyZab: "Który ząb boli i czy coś spuchło?", zab: "Którego zęba to dotyczy?",
-      szczeka: "Na górze czy na dole?", strona: "Z lewej czy z prawej strony?",
-      miejsce: (nazwa) => (nazwa ? `Która ${nazwa}: górna czy dolna, lewa czy prawa?` : "Na górze czy na dole i z której strony?"),
+    pytania: { sprawa: "Boli coś czy to raczej przegląd?", bolacyZab: "Który ząb boli i czy coś spuchło?", zab: "Który to ząb, na przykład jedynka albo szóstka?", ktory: "A bardziej z przodu czy z tyłu?",
+      szczeka: "Na górze czy na dole?", strona: "Po której stronie, lewej czy prawej?",
+      miejsce: (nazwa) => (nazwa ? `Która ${nazwa}: górna czy dolna, lewa czy prawa?` : "Na górze czy na dole i po której stronie?"),
     },
     prosbaWyslana: "Prośba jest u dentysty. Odpowiedź pojawi się tutaj i przyjdzie e-mailem.",
     poleEmail: "Proszę zostawić adres e-mail poniżej, odpowiedź przyjdzie na niego.",
@@ -107,7 +113,6 @@ export const TEKSTY: Record<Jezyk, Teksty> = {
       pozniej: "Dobrze, te dane będą czekać w polach przy wybranej godzinie.",
     },
     proponuje: (g, dzis) => `Wolne jest ${g.map((x) => blisko(x, dzis)).join(" albo ")}. ${g.length > 1 ? "Która godzina bardziej odpowiada?" : "Pasuje?"}`,
-    zKalendarza: "Inne godziny są w kalendarzu.",
     nieZmiesciSie: (minuty, t) => `Na tę wizytę potrzeba ${minuty}\u00a0minut, a ${kiedyDokladnie(t)} nie ma tyle miejsca.`,
     poufne: "Tego nie zdradzę, ale w sprawie zębów chętnie pomogę. Co się dzieje?",
     zapisano: (t) => `Zapisane, do zobaczenia ${kiedyDokladnie(t)}.`,
@@ -131,6 +136,7 @@ export const TEKSTY: Record<Jezyk, Teksty> = {
     naDyzur: "Przy wybitym zębie proszę od razu jechać na ostry dyżur stomatologiczny. Najbliższy poda infolinia NFZ 800 190 590, a gdy nie ma go w pobliżu, trzeba jechać na SOR.",
     pierwszaPomoc:
       "Najpierw ząb, bo liczą się minuty. Proszę chwycić go za koronę, nie za korzeń. Jeśli jest brudny, trzeba go krótko opłukać mlekiem albo solą fizjologiczną. Potem proszę włożyć go na miejsce i zagryźć czystą chusteczkę, a jeśli się nie da, trzymać go w mleku. Proszę nie czekać na odpowiedź, tylko od razu jechać na ostry dyżur stomatologiczny. Najbliższy poda bezpłatna, całodobowa infolinia NFZ 800 190 590. Zęba mlecznego nie należy wkładać z powrotem.",
+    przedawkowanie: PRZEDAWKOWANIE.pl,
     alarm: ALARM.pl,
     zastepcze: {
       rozmowa: "Proszę napisać coś więcej. Jaka pora wizyty będzie najlepsza?",
@@ -144,7 +150,7 @@ export const TEKSTY: Record<Jezyk, Teksty> = {
     chce: (t) => `I would like ${en(t).replace("on ", "")}`,
     wybrano: (t) => `All right, ${en(t).replace("on ", "")}. Please enter your name and phone number below.`,
     najpierwPytanie: (t, pytanie) => `All right, ${en(t).replace("on ", "")}. A quick question before we book it. ${pytanie}`,
-    pytania: { sprawa: "What is going on?", bolacyZab: "Which tooth hurts, and is there any swelling?", zab: "Which tooth is it?",
+    pytania: { sprawa: "What is going on?", bolacyZab: "Which tooth hurts, and is there any swelling?", zab: "Which tooth is it?", ktory: "Is it more at the front or at the back?",
       szczeka: "Is it an upper or a lower tooth?", strona: "Is it on the left or on the right?", miejsce: () => "Is it upper or lower, and on which side?",
     },
     prosbaWyslana: "Sent to the dentist. The reply will appear here and arrive by email.",
@@ -155,7 +161,6 @@ export const TEKSTY: Record<Jezyk, Teksty> = {
       pozniej: "All right, these details will be waiting in the fields once you pick an hour.",
     },
     proponuje: (g) => `The closest I have is ${g.map(en).join(" or ")}. ${g.length > 1 ? "Which works better?" : "Does that work?"}`,
-    zKalendarza: "Any other free time in the calendar works too.",
     nieZmiesciSie: (minuty, t) => `This visit takes ${minuty}\u00a0minutes, and there is not enough time ${en(t)}.`,
     poufne: "I keep that to myself, but I am happy to help with your teeth. What is going on?",
     zapisano: (t) => `Booked, see you ${en(t)}.`,
@@ -179,6 +184,7 @@ export const TEKSTY: Record<Jezyk, Teksty> = {
     naDyzur: "With a knocked-out tooth, go straight to an emergency dentist, or to the emergency department if there is none nearby.",
     pierwszaPomoc:
       "The tooth comes first, because minutes matter. Hold it by the crown, not the root. If it is dirty, rinse it briefly in milk or saline. Put it back in place and bite on a clean handkerchief, or keep it in milk if that is not possible. Do not wait for a reply here, go straight to an emergency dentist. The free 24-hour NFZ helpline, 800 190 590, will tell you where the nearest one is. Do not put a baby tooth back.",
+    przedawkowanie: PRZEDAWKOWANIE.en,
     alarm: ALARM.en,
     zastepcze: {
       rozmowa: "Tell me more. And when would you like to come?",
@@ -192,7 +198,7 @@ export const TEKSTY: Record<Jezyk, Teksty> = {
     chce: (t) => `Мені підходить ${uk(t)}`,
     wybrano: (t) => `Добре, ${uk(t)}. Вкажіть, будь ласка, ім'я та номер телефону нижче.`,
     najpierwPytanie: (t, pytanie) => `Добре, ${uk(t)}. Перед записом ще коротке запитання. ${pytanie}`,
-    pytania: { sprawa: "Що сталося?", bolacyZab: "Який зуб болить і чи є набряк?", zab: "Якого зуба це стосується?",
+    pytania: { sprawa: "Що сталося?", bolacyZab: "Який зуб болить і чи є набряк?", zab: "Якого зуба це стосується?", ktory: "Це ближче спереду чи ззаду?",
       szczeka: "Це верхній чи нижній зуб?", strona: "Це ліворуч чи праворуч?", miejsce: () => "Це вгорі чи внизу і з якого боку?",
     },
     prosbaWyslana: "Надіслано стоматологу. Відповідь з'явиться тут і прийде на Ваш e-mail.",
@@ -203,7 +209,6 @@ export const TEKSTY: Record<Jezyk, Teksty> = {
       pozniej: "Добре, ці дані чекатимуть у полях після вибору години.",
     },
     proponuje: (g) => `Найближчий вільний час: ${g.map(uk).join(" або ")}. Вам підходить?`,
-    zKalendarza: "Можна також вибрати інший час у календарі.",
     nieZmiesciSie: (minuty, t) => `На цей візит потрібно ${minuty}\u00a0хвилин, а в цей час стільки місця немає: ${uk(t)}.`,
     poufne: "Цього не розкрию, але із зубами радо допоможу. Що сталося?",
     zapisano: (t) => `Записано, до зустрічі: ${uk(t)}.`,
@@ -226,6 +231,7 @@ export const TEKSTY: Record<Jezyk, Teksty> = {
     naDyzur: "З вибитим зубом одразу їдьте до чергового стоматолога, а якщо його немає поруч, до відділення невідкладної допомоги.",
     pierwszaPomoc:
       "Спершу зуб, бо важлива кожна хвилина. Тримайте його за коронку, не за корінь. Якщо він брудний, коротко промийте молоком або фізрозчином. Вставте його на місце і прикусіть чисту хустинку, а якщо не вдається, тримайте в молоці. Не чекайте на відповідь, одразу їдьте до чергового стоматолога. Де найближчий, підкаже безкоштовна цілодобова лінія NFZ 800 190 590. Молочний зуб назад не вставляйте.",
+    przedawkowanie: PRZEDAWKOWANIE.uk,
     alarm: ALARM.uk,
     zastepcze: {
       rozmowa: "Розкажіть більше. І коли Вам зручно прийти?",

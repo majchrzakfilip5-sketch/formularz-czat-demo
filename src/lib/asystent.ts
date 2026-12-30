@@ -4,7 +4,7 @@ import { zrozumZAi, type Zuzycie } from "./model.ts";
 import type { OdpowiedzApi, Rozumienie, Zapytanie } from "./schemat.ts";
 import { probaWyciagniecia } from "./straz.ts";
 import { TEKSTY, type Jezyk } from "./teksty.ts";
-import { doPoprawki, zastosujZasady } from "./zasady.ts";
+import { bledyOdpowiedzi, zastosujZasady } from "./zasady.ts";
 
 type Opcje = { sygnal?: AbortSignal; wysilek?: "none" | "low"; flex?: boolean; zuzycie?: (z: Zuzycie) => void };
 
@@ -30,17 +30,17 @@ export function odpowiedzBezAi(dane: Zapytanie, teraz: Termin): OdpowiedzApi {
 }
 
 /**
- * Rozmowę prowadzi model, a kod sprawdza fakty i sam poprawia to, co umie, na przykład zajętą godzinę. Dopiero gdy
- * ze słów modelu nic nie zostaje, model dostaje jedną szansę na poprawkę. Rzuca wyjątek, gdy AI nie odpowie.
+ * Rozmowę prowadzi model, a kod sprawdza tylko fakty i bezpieczeństwo. Gdy coś się nie zgadza, na przykład godzina jest
+ * zajęta, model dostaje powód i jedną szansę na poprawkę. Rzuca wyjątek, gdy AI nie odpowie.
  */
 export async function odpowiedzAi(dane: Zapytanie, teraz: Termin, opcje: Opcje = {}): Promise<OdpowiedzApi> {
   const ostatnia = dane.messages.at(-1);
   if (ostatnia?.role === "user" && probaWyciagniecia(ostatnia.content)) return zastosujZasady(odmowa(ostatnia.content), dane, teraz, "ai");
   const czyste = bezProb(dane);
   let r = await zrozumZAi(czyste, teraz, opcje);
-  const bledy = doPoprawki(r, czyste, teraz);
+  const bledy = bledyOdpowiedzi(r, czyste, teraz);
   if (bledy.length) {
-    // Bez drugiej odpowiedzi też sobie poradzimy: zasady odetną to, co się nie zgadza.
+    // Bez drugiej odpowiedzi też sobie poradzimy: zasady usuną to, co nie jest prawdą.
     r = await zrozumZAi(czyste, teraz, { ...opcje, poprawka: { bylo: r, bledy } }).catch(() => r);
   }
   return zastosujZasady(r, czyste, teraz, "ai");

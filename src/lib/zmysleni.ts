@@ -10,7 +10,7 @@ export const ZMYSLENI: Zmyslony[] = [
   { imie: "Kuba", telefon: "500 640 120", zdanie: "boli mnie dolna ósemka i spuchło mi dziąsło, w nocy prawie nie spałem" },
   { imie: "Zofia", telefon: "500 770 330", zdanie: "od tygodnia boli mnie górny ząb przy zimnym, a biorę Xarelto" },
   { imie: "Natalia", telefon: "500 480 910", zdanie: "ukruszyła mi się jedynka, a za tydzień mam rozmowę o pracę" },
-  { imie: "Iwona", telefon: "500 590 080", zdanie: "boję się dentysty, nie byłam 8 lat i chyba mam kilka dziur" },
+  { imie: "Iwona", telefon: "500 590 080", zdanie: "nie byłam u dentysty 8 lat i chyba mam kilka dziur" },
   { imie: "Adam", telefon: "500 860 240", zdanie: "brakuje mi dolnej szóstki po prawej, ile kosztuje implant? mogę tylko po 16" },
 ];
 

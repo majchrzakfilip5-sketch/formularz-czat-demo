@@ -5,13 +5,13 @@ import { z } from "zod";
 import { BEZ_WARUNKOW, najblizszaWolna, opisTerminu, tenSam, terazWWarszawie, wGodzinach, type Termin } from "./kalendarz.ts";
 import { odczytajDane, toAdres, toTelefon } from "./kontakt.ts";
 import { otwarte } from "./prosby.ts";
-import { coDopytac, czegoBrakuje, dosycPytan, oKtoryZab, pytanieOSprawe } from "./pytania.ts";
+import { coDopytac, czegoBrakuje, pytanieOSprawe } from "./pytania.ts";
 import { przedzialWizyty, ulozTerminarz } from "./przyklady.ts";
 import {
   granicaSchema, LIMIT_WIADOMOSCI, LIMIT_ZNAKOW, notatkaSchema, odpowiedzApiSchema, pilnoscSchema, prosbaSchema, PUSTA_NOTATKA, terminSchema,
   warunkiSchema, wizytaSchema, wpisRozmowySchema, type OdpowiedzApi, type Wizyta, type Wpis, type WpisRozmowy, type Zapytanie,
 } from "./schemat.ts";
-import { bezProsbyODane, JEZYKI, naZdania, TEKSTY } from "./teksty.ts";
+import { bezProsbyODane, JEZYKI, TEKSTY } from "./teksty.ts";
 import { minutyWizyty, USLUGI } from "./uslugi.ts";
 import { oZmiane, tenSamNumer, type Cel } from "./zmiana.ts";
 
@@ -197,39 +197,18 @@ function tresc(s: Stan): Zapytanie {
 
 const zajetePrzezPacjenta = (s: Stan) => s.wizyty.map(przedzialWizyty);
 
-/** Obok propozycji stoi cały kalendarz. Mówimy o tym raz, przy pierwszych godzinach w rozmowie. */
-function zKalendarza(reply: string, o: OdpowiedzApi) {
-  const dopisek = TEKSTY[o.jezyk].zKalendarza;
-  const zbedny = !o.proponowane.length || o.termin || /kalendarz|calendar|календар/i.test(reply) || pobierz().wiadomosci.some((w) => w.content.includes(dopisek));
-  if (zbedny) return reply;
-  // Pytanie o ząb zostaje na końcu, bo na nie pacjent ma odpowiedzieć.
-  const zdania = naZdania(reply);
-  const pytanie = pytanieOSprawe(zdania.at(-1) ?? "") ? zdania.splice(-1) : [];
-  return [...zdania, dopisek, ...pytanie].join(" ");
-}
-
 /** Raz pokazanego zapisu już nie chowamy. Po limicie wiadomości pacjent nie mógłby odpowiedzieć. */
 const moznaDopytac = (s: Stan) => !s.umowiona && s.dopytanie !== "po" && ileOdPacjenta(s) + 1 < LIMIT_WIADOMOSCI;
 
 /**
- * Godzina jest wybrana, a dentysta nie wie jeszcze, który to ząb: zamiast zapisu pada pytanie. Na „czwórka” pytamy dalej,
- * bo są cztery. Gdy odpowiedź nic o zębie nie wniosła, nie męczymy tym samym drugi raz.
+ * Godzina jest wybrana, ale asystent jeszcze o coś pyta: karta z danymi czeka na odpowiedź. Jego słów kod nie zmienia.
+ * Gdy odpowiedź nic o zębie nie wniosła albo wiadomo już wszystko, karta się pokazuje, bo pytanie nie blokuje wizyty.
  */
-function dopytajPoAi(s: Stan, o: OdpowiedzApi): string | null {
+function czyDopytuje(s: Stan, o: OdpowiedzApi): Stan["dopytanie"] {
   const wTrakcie = s.dopytanie === "trwa";
-  if (!o.termin || (s.termin && !wTrakcie) || !moznaDopytac(s) || dosycPytan(s.wiadomosci, o.notatka.zab !== s.notatka.zab)) return null;
-  const teksty = TEKSTY[o.jezyk];
-  const brakuje = czegoBrakuje(s.wiadomosci, o.notatka, teksty);
-  const zadane = pytanieOSprawe(o.reply);
-  if (wTrakcie) {
-    const poprzednie = pytanieOSprawe(s.wiadomosci.findLast((w) => w.role === "assistant")?.content ?? "") ?? "";
-    const bezZmian = o.notatka.zab === s.notatka.zab && oKtoryZab(poprzednie);
-    if (!brakuje || bezZmian || poprzednie === brakuje) return null;
-    return zadane && oKtoryZab(zadane) ? zadane : brakuje;
-  }
-  if (zadane && !/poni[żz]ej|below|нижче/iu.test(o.reply)) return o.reply;
-  const pytanie = zadane ?? brakuje;
-  return pytanie && teksty.najpierwPytanie(o.termin, pytanie);
+  const pyta = o.termin !== null && moznaDopytac(s) && pytanieOSprawe(o.reply) !== null && !/poni[żz]ej|below|нижче/iu.test(o.reply);
+  if (pyta && (wTrakcie ? o.notatka.zab !== s.notatka.zab && czegoBrakuje(s.wiadomosci, o.notatka, TEKSTY[o.jezyk]) : !s.termin)) return "trwa";
+  return wTrakcie ? "po" : s.dopytanie;
 }
 
 function przyjmij(o: OdpowiedzApi) {
@@ -239,9 +218,8 @@ function przyjmij(o: OdpowiedzApi) {
   // Dentysta potwierdził wizytę, gdy odpowiedź była w drodze. Rozmowa jest już zamknięta, ale notatka ma być pełna.
   if (zapisana) return ustaw({ czeka: null, notatka, pilnosc: o.pilnosc, wizyty: s.wizyty.map((w) => (w === zapisana ? { ...w, notatka, pilnosc: o.pilnosc } : w)) });
   const oWizycie = o.ruch === "odwolaj";
-  const pytanie = dopytajPoAi(s, o);
   ustaw({
-    wiadomosci: dopisz({ role: "assistant", content: pytanie ?? zKalendarza(o.termin && maDane(s) ? bezProsbyODane(o.reply) : o.reply, o) }),
+    wiadomosci: dopisz({ role: "assistant", content: o.termin && maDane(s) ? bezProsbyODane(o.reply) : o.reply }),
     notatka,
     pilnosc: o.pilnosc,
     warunki: o.warunki,
@@ -250,7 +228,7 @@ function przyjmij(o: OdpowiedzApi) {
     proponowane: o.proponowane,
     kalendarz: s.kalendarz || (o.ruch !== "alarm" && o.ruch !== "zapytaj_dentyste" && !oWizycie),
     termin: o.termin,
-    dopytanie: pytanie ? "trwa" : s.dopytanie === "trwa" ? "po" : s.dopytanie,
+    dopytanie: czyDopytuje(s, o),
     zmiana: oWizycie ? { krok: "telefon", cel: oZmiane(s.wiadomosci.findLast((w) => w.role === "user")?.content ?? ""), numer: "" } : null,
     prosby: o.prosba
       ? [...s.prosby, { ...o.prosba, id: `prosba-${Date.now()}`, stan: "szkic" }]

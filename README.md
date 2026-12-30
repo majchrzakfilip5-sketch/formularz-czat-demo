@@ -24,15 +24,16 @@ Zwykły formularz daje dentyście „Jan Kowalski, 16:00”. Tutaj pacjent pisze
 4. Wizyta wskakuje w wybraną godzinę, a dentysta ma w panelu gotową notatkę z rozmowy, z danymi i z całą rozmową pod spodem. Rozmowa się wtedy zamyka: pole do pisania znika, a kalendarza nie da się już przypadkiem kliknąć.
 5. Gdy żadna godzina nie pasuje albo pada pytanie medyczne, pytanie za zgodą pacjenta trafia do dentysty i odpowiada na nie człowiek.
 
-AI prowadzi rozmowę, a kod pilnuje faktów:
+AI prowadzi rozmowę, a kod pilnuje tylko faktów i bezpieczeństwa:
 
-- AI dostaje prawdziwy kalendarz, a kod sprawdza każdą godzinę z odpowiedzi. Zajętą albo zmyśloną zamienia na najbliższą prawdziwą.
-- Kto nie chce odpowiadać, i tak dostaje godzinę. Po odmowie albo dwóch unikach kod wycina kolejne pytania.
-- W jednej wiadomości pada jedno pytanie. Gdy AI sklei dwie różne sprawy („czy boli albo był leczony?”), kod zostawia tę, na którą da się odpowiedzieć.
+- AI dostaje prawdziwy kalendarz, a kod sprawdza każdą godzinę z odpowiedzi. Gdy coś się nie zgadza, AI dostaje powód i raz poprawia się samo. Po drugiej pomyłce kod usuwa fałszywe zdanie i podaje prawdziwą godzinę.
+- Kto nie chce odpowiadać, i tak dostaje godzinę. Tego pilnuje instrukcja AI, kod nie wycina pytań.
+- „Nie zapisuj tego” naprawdę usuwa tę informację z notatki dla dentysty.
 - Leki, choroby i inne ważne rzeczy trafiają do dentysty jako dosłowny cytat.
 - Gdy zmienia się rodzaj wizyty, kod przelicza jej długość. Jeśli nie mieści się już o wybranej godzinie, pokazuje najbliższą pasującą.
 - Ceny i długości wizyt pochodzą z jednej tabeli (`src/lib/uslugi.ts`).
-- Nagłe objawy rozpoznaje AI. Kieruje wtedy pod 112, a kod pilnuje, żeby nie padła żadna godzina. Prostsza wersja bez AI ich nie rozpoznaje.
+- Po wzięciu wielu tabletek przeciwbólowych naraz pacjent dostaje stały tekst z numerem 112, a nie słowa AI.
+- Pozostałe nagłe objawy rozpoznaje AI. Kieruje wtedy pod 112, a kod pilnuje, żeby nie padła żadna godzina. Prostsza wersja bez AI ich nie rozpoznaje.
 - Przy wybitym zębie pacjent dostaje pierwszą pomoc i numer infolinii NFZ, która wskaże dyżur, a nie wizytę w klinice.
 - Typowe próby wyciągnięcia instrukcji modelu zatrzymuje kod, zanim trafią do AI. Odpowiedzi i notatka też są sprawdzane.
 - Gdy AI nie odpowiada albo nie ma klucza, rozmowę przejmuje prostsza wersja bez AI i nadal da się umówić wizytę.
@@ -54,7 +55,7 @@ Imię, telefon i e-mail zostają w przeglądarce (`localStorage`, do doby). Wpis
 
 - Stała instrukcja i schemat odpowiedzi są zawsze na początku zapytania i identyczne co do znaku, więc OpenAI liczy je z pamięci podręcznej za jedną dziesiątą ceny. Data, kalendarz i stan rozmowy idą dopiero za nimi.
 - Kliknięcie godziny, pola z danymi, potwierdzenie i przyciski demo nie pytają AI.
-- Drugie zapytanie na tę samą wiadomość idzie tylko wtedy, gdy kod nie umie sam naprawić odpowiedzi.
+- Drugie zapytanie na tę samą wiadomość idzie tylko wtedy, gdy w odpowiedzi nie zgadza się jakiś fakt.
 - AI dostaje 12 ostatnich wiadomości i to, co już ustalono. Rozmowa ma najwyżej 20 wiadomości pacjenta, a jedna osoba najwyżej 60 zapytań na godzinę.
 
 ## Uruchomienie
