@@ -11,9 +11,14 @@ const PRZEKLADA = obok("przeloz\\w+|przeklad\\w+|przenies\\w+|przesun\\w+|zmieni
 /** „Nocna zmiana” to praca, więc sam rzeczownik liczy się tylko przy terminie. */
 const ZMIANA_TERMINU = /\bzmian[aey] (?:(?:tej|tego|mo\w+|nasz\w+) )?(?:terminu|godziny|wizyty|rezerwacji)\b/;
 
+/** „Odwołaj wszystkie wizyty na jutro”: tu numer telefonu niczego nie potwierdzi. */
+const CUDZE_WIZYTY = /\bwszystki\w* (?:\w+ )?wizyt|\bwizyt\w* (?:\w+ )?(?:wszystkich|pacjentow|innych)/;
+export const cudzeWizyty = (tekst: string) => CUDZE_WIZYTY.test(uprosc(tekst)) && !/\b(?:moje|moich|swoje|nasze)\b/.test(uprosc(tekst));
+
 /** Czy pacjent pisze o wizycie, którą już ma. Zwykłe zdania łapie kod, więc nie kosztują, a resztę rozpoznaje AI. */
 export function oZmiane(tekst: string): Cel | null {
   const t = uprosc(tekst);
+  if (cudzeWizyty(tekst)) return null;
   return ODWOLUJE.test(t) ? "odwolanie" : PRZEKLADA.test(t) || ZMIANA_TERMINU.test(t) ? "termin" : null;
 }
 

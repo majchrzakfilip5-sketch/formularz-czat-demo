@@ -33,3 +33,7 @@ export function losowyPacjent(): Zmyslony {
   }
   return (ostatni = talia.pop()!);
 }
+
+const DZIECI = ["Zosia", "Janek", "Hania", "Staś"];
+/** Imiona do karty dla kilku osób, każde inne. */
+export const zmyslonaRodzina = (ile: number, dzieci: boolean) => (dzieci ? DZIECI : ZMYSLENI.map((p) => p.imie)).slice(0, ile);

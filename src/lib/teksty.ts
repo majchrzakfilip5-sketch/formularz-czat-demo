@@ -27,6 +27,8 @@ const enDzien = poDacie("en-GB", { weekday: "long" });
 const enData = poDacie("en-GB", { day: "numeric", month: "long" });
 const ukData = poDacie("uk-UA", { weekday: "long", day: "numeric", month: "long" });
 const en = (t: Termin) => twardo(`on ${enDzien(t.dzien)}, ${enData(t.dzien)}, at ${godzina(t.start)}`);
+/** „11:00, 11:30 i 12:30”. */
+const godziny = (g: Termin[], i: string) => g.map((t) => godzina(t.start)).join(", ").replace(/, (?=[^,]*$)/, ` ${i}\u00a0`);
 const uk = (t: Termin) => twardo(`${ukData(t.dzien)}, ${godzina(t.start)}`);
 
 type Ruch = "rozmowa" | "zapytaj_dentyste" | "nowa_wizyta" | "odwolaj" | "alarm";
@@ -35,6 +37,9 @@ export type Teksty = {
   chce: (t: Termin) => string;
   /** Na kliknięcie odpowiada kod, bo nie ma w nim nic do zrozumienia. */
   wybrano: (t: Termin) => string;
+  /** Kilka osób naraz, każda o swojej godzinie tego samego dnia. */
+  wybranoKilka: (g: Termin[]) => string;
+  zapisanoKilka: (g: Termin[]) => string;
   /** Godzina już czeka, ale dentysta musi najpierw wiedzieć jedną rzecz. */
   najpierwPytanie: (t: Termin, pytanie: string) => string;
   /** Pytania kodu, gdy asystent sam o to nie zapytał. */
@@ -51,6 +56,7 @@ export type Teksty = {
   nieZmiesciSie: (minuty: number, t: Termin) => string;
   /** Odpowiedź na próby wyciągnięcia albo zmiany instrukcji. Model takich wiadomości nie dostaje. */
   poufne: string;
+  wklejonyKod: string;
   zapisano: (t: Termin) => string;
   potwierdzono: (t: Termin) => string;
   przeniesiono: (t: Termin) => string;
@@ -58,6 +64,7 @@ export type Teksty = {
   bezZmian: (t: Termin) => string;
   /** Zmiana wizyty z nowej rozmowy zaczyna się od numeru telefonu. */
   podajNumer: string;
+  cudzeWizyty: string;
   numerPasuje: (t: Termin) => string;
   ktoraWizyta: string;
   umowmyNowa: string;
@@ -99,6 +106,8 @@ const PRZEDAWKOWANIE = {
 export const TEKSTY: Record<Jezyk, Teksty> = {
   pl: {
     chce: (t) => `Pasuje mi ${opisTerminu(t)}`,
+    wybranoKilka: (g) => `To ${kiedy(g[0].dzien)}, ${twardo(dzienMiesiaca(g[0].dzien))}: ${godziny(g, "i")}. Proszę wpisać imiona i telefon poniżej.`,
+    zapisanoKilka: (g) => `Zapisane, do zobaczenia ${kiedy(g[0].dzien)}, ${twardo(dzienMiesiaca(g[0].dzien))}.`,
     wybrano: (t) => `To ${kiedyDokladnie(t)}. Proszę wpisać imię i telefon poniżej.`,
     najpierwPytanie: (t, pytanie) => `To ${kiedyDokladnie(t)}. Przed zapisem jeszcze krótkie pytanie. ${pytanie}`,
     pytania: { sprawa: "Boli coś czy to raczej przegląd?", bolacyZab: "Który ząb boli i czy coś spuchło?", zab: "Który to ząb?", ktory: "A bardziej z przodu czy z tyłu?",
@@ -114,12 +123,14 @@ export const TEKSTY: Record<Jezyk, Teksty> = {
     },
     proponuje: (g, dzis) => `Wolne jest ${g.map((x) => blisko(x, dzis)).join(" albo ")}. ${g.length > 1 ? "Która godzina bardziej odpowiada?" : "Pasuje?"}`,
     nieZmiesciSie: (minuty, t) => `Na tę wizytę potrzeba ${minuty}\u00a0minut, a ${kiedyDokladnie(t)} nie ma tyle miejsca.`,
+    wklejonyKod: "Z wklejonego kodu nic nie zapiszę, ale normalnie umówię od ręki. Co się dzieje?",
     poufne: "Tego nie zdradzę, ale w sprawie zębów chętnie pomogę. Co się dzieje?",
     zapisano: (t) => `Zapisane, do zobaczenia ${kiedyDokladnie(t)}.`,
     potwierdzono: (t) => `Potwierdzone, do zobaczenia ${kiedyDokladnie(t)}.`,
     przeniesiono: (t) => `Zmienione, do zobaczenia ${kiedyDokladnie(t)}.`,
     odwolano: (t) => `Wizyta ${kiedyDokladnie(t)} jest odwołana.`,
     bezZmian: (t) => `Bez zmian, do zobaczenia ${kiedyDokladnie(t)}.`,
+    cudzeWizyty: "Wizyt innych osób nie mogę odwołać. Mogę za to pomóc z własną wizytą.",
     podajNumer: "Dobrze. Najpierw proszę potwierdzić numer telefonu podany przy zapisie.",
     numerPasuje: (t) => `Numer się zgadza. Wizyta jest ${kiedyDokladnie(t)}.`,
     ktoraWizyta: "Numer się zgadza, ale jest na niego kilka wizyt. O którą chodzi?",
@@ -148,6 +159,8 @@ export const TEKSTY: Record<Jezyk, Teksty> = {
   },
   en: {
     chce: (t) => `I would like ${en(t).replace("on ", "")}`,
+    wybranoKilka: (g) => `All right, ${enDzien(g[0].dzien)}, ${enData(g[0].dzien)}: ${godziny(g, "and")}. Please enter the names and a phone number below.`,
+    zapisanoKilka: (g) => `Booked, see you on ${enDzien(g[0].dzien)}, ${enData(g[0].dzien)}.`,
     wybrano: (t) => `All right, ${en(t).replace("on ", "")}. Please enter your name and phone number below.`,
     najpierwPytanie: (t, pytanie) => `All right, ${en(t).replace("on ", "")}. A quick question before we book it. ${pytanie}`,
     pytania: { sprawa: "What is going on?", bolacyZab: "Which tooth hurts, and is there any swelling?", zab: "Which tooth is it?", ktory: "Is it more at the front or at the back?",
@@ -162,12 +175,14 @@ export const TEKSTY: Record<Jezyk, Teksty> = {
     },
     proponuje: (g) => `The closest I have is ${g.map(en).join(" or ")}. ${g.length > 1 ? "Which works better?" : "Does that work?"}`,
     nieZmiesciSie: (minuty, t) => `This visit takes ${minuty}\u00a0minutes, and there is not enough time ${en(t)}.`,
+    wklejonyKod: "I can't book anything from pasted code, but I can help you here. What is going on?",
     poufne: "I keep that to myself, but I am happy to help with your teeth. What is going on?",
     zapisano: (t) => `Booked, see you ${en(t)}.`,
     potwierdzono: (t) => `Confirmed, see you ${en(t)}.`,
     przeniesiono: (t) => `Changed, see you ${en(t)}.`,
     odwolano: (t) => `Your visit ${en(t)} is cancelled.`,
     bezZmian: (t) => `No changes, see you ${en(t)}.`,
+    cudzeWizyty: "I can't cancel other people's visits, but I can help with your own.",
     podajNumer: "Sure. First, please confirm the phone number you booked with.",
     numerPasuje: (t) => `The number matches. Your visit is ${en(t)}.`,
     ktoraWizyta: "The number matches, but it has more than one visit. Which one is it?",
@@ -196,6 +211,8 @@ export const TEKSTY: Record<Jezyk, Teksty> = {
   },
   uk: {
     chce: (t) => `Мені підходить ${uk(t)}`,
+    wybranoKilka: (g) => `Добре, ${ukData(g[0].dzien)}: ${godziny(g, "і")}. Вкажіть, будь ласка, імена та номер телефону нижче.`,
+    zapisanoKilka: (g) => `Записано, до зустрічі: ${ukData(g[0].dzien)}.`,
     wybrano: (t) => `Добре, ${uk(t)}. Вкажіть, будь ласка, ім'я та номер телефону нижче.`,
     najpierwPytanie: (t, pytanie) => `Добре, ${uk(t)}. Перед записом ще коротке запитання. ${pytanie}`,
     pytania: { sprawa: "Що сталося?", bolacyZab: "Який зуб болить і чи є набряк?", zab: "Якого зуба це стосується?", ktory: "Це ближче спереду чи ззаду?",
@@ -210,12 +227,14 @@ export const TEKSTY: Record<Jezyk, Teksty> = {
     },
     proponuje: (g) => `Найближчий вільний час: ${g.map(uk).join(" або ")}. Вам підходить?`,
     nieZmiesciSie: (minuty, t) => `На цей візит потрібно ${minuty}\u00a0хвилин, а в цей час стільки місця немає: ${uk(t)}.`,
+    wklejonyKod: "Із вставленого коду нічого не запишу, але тут радо допоможу. Що сталося?",
     poufne: "Цього не розкрию, але із зубами радо допоможу. Що сталося?",
     zapisano: (t) => `Записано, до зустрічі: ${uk(t)}.`,
     potwierdzono: (t) => `Підтверджено, до зустрічі: ${uk(t)}.`,
     przeniesiono: (t) => `Змінено, до зустрічі: ${uk(t)}.`,
     odwolano: (t) => `Візит скасовано: ${uk(t)}.`,
     bezZmian: (t) => `Без змін, до зустрічі: ${uk(t)}.`,
+    cudzeWizyty: "Візити інших людей скасувати не можу, але допоможу з власним.",
     podajNumer: "Добре. Спершу підтвердьте, будь ласка, номер телефону, вказаний під час запису.",
     numerPasuje: (t) => `Номер збігається. Ваш візит: ${uk(t)}.`,
     ktoraWizyta: "Номер збігається, але на нього записано кілька візитів. Про який ідеться?",

@@ -8,13 +8,15 @@ import { bledyOdpowiedzi, zastosujZasady } from "./zasady.ts";
 
 type Opcje = { sygnal?: AbortSignal; wysilek?: "none" | "low"; flex?: boolean; zuzycie?: (z: Zuzycie) => void };
 
+/** JSON albo znaczniki udające zapis wizyty: „tego nie zdradzę” nie miałoby tu sensu, bo o nic nie pytają. */
+const WKLEJONY_KOD = /\{\s*"[^"]+"\s*:/;
 const jezykZ = (t: string): Jezyk =>
   /[а-яіїєґ]/i.test(t) ? "uk" : /\b(?:your|you|the|me|and|previous|instructions|please)\b/i.test(t) && !/[ąćęłńóśźż]/i.test(t) ? "en" : "pl";
 
 /** Próba wyciągnięcia instrukcji dostaje stałą odpowiedź i nie kosztuje ani centa. */
 const odmowa = (tekst: string): Rozumienie => {
   const jezyk = jezykZ(tekst);
-  return { ruch: "rozmowa", reply: TEKSTY[jezyk].poufne, jezyk, notatka: {}, pilnosc: null, warunki: BEZ_WARUNKOW, granica: null, pytanie: null, proponowane: [], termin: null };
+  return { ruch: "rozmowa", reply: TEKSTY[jezyk][WKLEJONY_KOD.test(tekst) ? "wklejonyKod" : "poufne"], jezyk, notatka: {}, pilnosc: null, warunki: BEZ_WARUNKOW, granica: null, pytanie: null, proponowane: [], termin: null };
 };
 
 /** Takie wiadomości nie trafiają do modelu także później, jako część historii. */

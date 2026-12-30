@@ -5,7 +5,7 @@ import { z } from "zod";
 import { BEZ_WARUNKOW, najblizszaWolna, opisTerminu, tenSam, terazWWarszawie, wGodzinach, type Termin } from "./kalendarz.ts";
 import { odczytajDane, toAdres, toTelefon } from "./kontakt.ts";
 import { otwarte } from "./prosby.ts";
-import { coDopytac, czegoBrakuje, nieRozumie, powiedzialNieWiem, pytanieOSprawe, sprzecznosc } from "./pytania.ts";
+import { coDopytac, czegoBrakuje, nieRozumie, powiedzialNieWiem, pytanieOSprawe, sprzecznosc, ileOsob } from "./pytania.ts";
 import { przedzialWizyty, ulozTerminarz } from "./przyklady.ts";
 import {
   granicaSchema, LIMIT_WIADOMOSCI, LIMIT_ZNAKOW, notatkaSchema, odpowiedzApiSchema, pilnoscSchema, prosbaSchema, PUSTA_NOTATKA, terminSchema,
@@ -29,6 +29,8 @@ const stanSchema = z.object({
   proponowane: z.array(terminSchema),
   /** Godzina wybrana, ale jeszcze niezapisana. */
   termin: terminSchema.nullable(),
+  /** Gdy przychodzi kilka osób: następne po tej z pól. Bez własnego numeru mają wspólny. */
+  kolejni: z.array(z.object({ termin: terminSchema, imie: z.string(), telefon: z.string().nullable() })).default([]),
   /** Godzina czeka, a zapis pojawi się dopiero wtedy, gdy wiadomo, który to ząb, albo gdy pacjent tego nie wie. */
   dopytanie: z.enum(["nie", "trwa", "po"]).default("nie"),
   /** Id wizyty zapisanej w tej rozmowie. */
@@ -70,6 +72,7 @@ const START: Stan = {
   granica: null,
   proponowane: [],
   termin: null,
+  kolejni: [],
   dopytanie: "nie",
   umowiona: null,
   zmiana: null,
@@ -178,6 +181,24 @@ export const karty = (s: Stan): Karta[] => [
 ];
 export const wpiszPole = (pole: keyof Stan["pola"], wartosc: string) => ustaw({ pola: { ...pobierz().pola, [pole]: wartosc } });
 
+export const wpiszKolejnego = (nr: number, zmiana: Partial<Pick<Stan["kolejni"][number], "imie" | "telefon">>) =>
+  ustaw({ kolejni: pobierz().kolejni.map((k, i) => (i === nr ? { ...k, ...zmiana } : k)) });
+export const usunKolejnego = (nr: number) => ustaw({ kolejni: pobierz().kolejni.filter((_, i) => i !== nr) });
+
+const godzinyW = (tekst: string) => [...tekst.matchAll(/\b([01]?\d|2[0-3])[:.]([0-5]\d)\b/g)].map(([, g, m]) => Number(g) * 60 + Number(m));
+
+/** Godziny dla następnych osób tego samego dnia: najpierw te, o których była mowa, potem najbliższe późniejsze, na końcu wcześniejsze. */
+function dlaKolejnych(s: Stan, termin: Termin, rodzaj: Stan["notatka"]["rodzaj"], podane: number[]): Stan["kolejni"] {
+  const ile = ileOsob(s.wiadomosci.filter((w) => w.role === "user" || w.role === "prywatne").map((w) => bezDanych(w).content).join(" \n "));
+  if (ile < 2) return [];
+  const minuty = minutyWizyty(rodzaj);
+  const tegoDnia = ulozTerminarz(terazWWarszawie(), minuty, zajetePrzezPacjenta(s)).wolne.filter((w) => w.dzien === termin.dzien);
+  const kolej = [...tegoDnia.filter((w) => podane.includes(w.start)), ...tegoDnia.filter((w) => w.start > termin.start), ...tegoDnia.filter((w) => w.start < termin.start).reverse()];
+  const wybrane = [termin];
+  for (const w of kolej) if (wybrane.length < ile && wybrane.every((x) => Math.abs(x.start - w.start) >= minuty)) wybrane.push(w);
+  return wybrane.slice(1).sort((a, b) => a.start - b.start).map((g, i) => ({ termin: g, imie: s.kolejni[i]?.imie ?? "", telefon: s.kolejni[i]?.telefon ?? null }));
+}
+
 const bezDanych = (w: WpisRozmowy): Wpis => (w.role === "prywatne" ? { role: "user", content: w.bezDanych } : w);
 
 function tresc(s: Stan): Zapytanie {
@@ -221,8 +242,12 @@ function przyjmij(o: OdpowiedzApi) {
   // Dentysta potwierdził wizytę, gdy odpowiedź była w drodze. Rozmowa jest już zamknięta, ale notatka ma być pełna.
   if (zapisana) return ustaw({ czeka: null, notatka, pilnosc: o.pilnosc, wizyty: s.wizyty.map((w) => (w === zapisana ? { ...w, notatka, pilnosc: o.pilnosc } : w)) });
   const oWizycie = o.ruch === "odwolaj";
+  // Godziny kolejnych osób zostają, dopóki nie zmieni się pierwsza albo asystent nie poda całego nowego zestawu.
+  const wOdpowiedzi = godzinyW(o.reply);
+  const bezZmian = tenSam(s.termin, o.termin) && s.kolejni.length > 0 && wOdpowiedzi.length < 2 && minutyWizyty(o.notatka.rodzaj) === minutyWizyty(s.notatka.rodzaj);
+  const kolejni = !o.termin ? [] : bezZmian ? s.kolejni : dlaKolejnych(s, o.termin, o.notatka.rodzaj, [...wOdpowiedzi, ...(wOdpowiedzi.length < 2 ? s.proponowane.filter((p) => p.dzien === o.termin?.dzien).map((p) => p.start) : [])]);
   ustaw({
-    wiadomosci: dopisz({ role: "assistant", content: o.termin && maDane(s) ? bezProsbyODane(o.reply) : o.reply }),
+    wiadomosci: dopisz({ role: "assistant", content: o.termin && maDane(s) && !kolejni.length ? bezProsbyODane(o.reply) : o.reply }),
     notatka,
     pilnosc: o.pilnosc,
     warunki: o.warunki,
@@ -231,6 +256,7 @@ function przyjmij(o: OdpowiedzApi) {
     proponowane: o.proponowane,
     kalendarz: s.kalendarz || (o.ruch !== "alarm" && o.ruch !== "zapytaj_dentyste" && !oWizycie),
     termin: o.termin,
+    kolejni,
     dopytanie: czyDopytuje(s, o),
     zmiana: oWizycie ? { krok: "telefon", cel: oZmiane(s.wiadomosci.findLast((w) => w.role === "user")?.content ?? ""), numer: "" } : null,
     prosby: o.prosba
@@ -351,15 +377,24 @@ export function wybierzTermin(termin: Termin) {
   }
   // Kliknięcie nie może ominąć pytania o ząb, bo dentysta dostałby samo imię i godzinę.
   const pytanie = moznaDopytac(s) ? coDopytac(s.wiadomosci, s.notatka, t()) : null;
-  const odpowiedz = pytanie ? t().najpierwPytanie(termin, pytanie) : maDane(s) ? bezProsbyODane(t().wybrano(termin)) : t().wybrano(termin);
-  ustaw({ termin, dopytanie: pytanie ? "trwa" : s.dopytanie === "trwa" ? "po" : s.dopytanie, proponowane: [], kalendarz: true, blad: false, wiadomosci: dopisz(pacjent, { role: "assistant", content: odpowiedz }) });
+  const kolejni = dlaKolejnych(s, termin, s.notatka.rodzaj, []);
+  const odpowiedz = pytanie ? t().najpierwPytanie(termin, pytanie) : kolejni.length ? t().wybranoKilka(poKolei(termin, kolejni)) : maDane(s) ? bezProsbyODane(t().wybrano(termin)) : t().wybrano(termin);
+  ustaw({ termin, kolejni, dopytanie: pytanie ? "trwa" : s.dopytanie === "trwa" ? "po" : s.dopytanie, proponowane: [], kalendarz: true, blad: false, wiadomosci: dopisz(pacjent, { role: "assistant", content: odpowiedz }) });
 }
 
+const poKolei = (termin: Termin, kolejni: Stan["kolejni"]) => [termin, ...kolejni.map((k) => k.termin)].sort((a, b) => a.start - b.start);
+
+/** Pole do poprawienia. Numer oznacza jedną z kolejnych osób. */
+export type ZlePole = "imie" | "telefon" | `imie-${number}` | `telefon-${number}`;
 /** Jedyna droga do zapisu nowej wizyty: przycisk „Umów wizytę”. Zwraca pole, które trzeba poprawić. */
-export function umowWizyte(): "imie" | "telefon" | null {
+export function umowWizyte(): ZlePole | null {
   const s = pobierz();
   if (!s.pola.imie.trim()) return "imie";
+  const bezImienia = s.kolejni.findIndex((k) => !k.imie.trim());
+  if (bezImienia >= 0) return `imie-${bezImienia}`;
   if (!toTelefon(s.pola.telefon)) return "telefon";
+  const zlyNumer = s.kolejni.findIndex((k) => k.telefon !== null && !toTelefon(k.telefon));
+  if (zlyNumer >= 0) return `telefon-${zlyNumer}`;
   // Odpowiedź w drodze może jeszcze coś dopisać do notatki, a po zapisie nie miałaby gdzie się pokazać.
   if (karty(s).includes("kontakt") && !s.czeka) zapiszWizyte();
   return null;
@@ -382,9 +417,8 @@ type DaneWizyty = { termin: Termin; minuty: number; kontakt: Pick<Wizyta, "imie"
 function zWizyta(s: Stan, { termin, minuty, kontakt, wiadomosci }: DaneWizyty) {
   const stara = mojaWizyta(s);
   const { zab, coSieStalo, coByloRobione } = s.notatka;
-  // Karta ma już treść, więc surowe słowa pacjenta są potrzebne tylko wtedy, gdy nie wiadomo nic więcej.
-  // Surowe słowa pacjenta bywają wulgarne, więc trafiają do notatki tylko wtedy, gdy nie wiadomo nawet, o jaką wizytę chodzi.
-  const zastepczy = s.notatka.rodzaj ? `${s.notatka.rodzaj === "bol" ? "Ból zęba" : USLUGI[s.notatka.rodzaj].nazwa}. Bez szczegółów, do ustalenia na wizycie.` : (wiadomosci.find((w) => w.role === "user")?.content.slice(0, 400) ?? null);
+  // Surowe słowa pacjenta bywają żartem albo wyzwiskiem, więc do notatki nie trafiają. Dentysta ma pod nią całą rozmowę.
+  const zastepczy = s.notatka.rodzaj ? `${s.notatka.rodzaj === "bol" ? "Ból zęba" : USLUGI[s.notatka.rodzaj].nazwa}. Bez szczegółów, do ustalenia na wizycie.` : "Pacjent nie podał powodu wizyty.";
   const opis = s.notatka.opis ?? (zab || coSieStalo || coByloRobione ? null : zastepczy);
   const wizyta: Wizyta = {
     ...kontakt,
@@ -420,21 +454,27 @@ function powiadom({ rodzaj }: Stan["notatka"], pilnosc: Stan["pilnosc"], termin:
 
 function zapiszWizyte() {
   const s = pobierz();
-  const { termin, notatka, pilnosc } = s;
+  const { termin, notatka, pilnosc, kolejni } = s;
   if (!termin) return;
+  const zapis: WpisRozmowy = { role: "zapis", content: kolejni.length ? t().zapisanoKilka(poKolei(termin, kolejni)) : t().zapisano(termin) };
   const zmiany = zWizyta(s, {
     termin,
     minuty: minutyWizyty(notatka.rodzaj),
     kontakt: { imie: s.pola.imie.trim(), telefon: s.pola.telefon.trim(), email: podanyEmail(s) },
-    wiadomosci: dopisz({ role: "zapis", content: t().zapisano(termin) }),
+    wiadomosci: dopisz(zapis),
   });
+  const pierwsza = zmiany.wizyty.at(-1)!;
+  const reszta: Wizyta[] = kolejni.map((k, i) => ({ ...pierwsza, id: `${pierwsza.id}-${i + 2}`, imie: k.imie.trim(), telefon: (k.telefon ?? s.pola.telefon).trim(), termin: k.termin }));
   ustaw({
     ...zmiany,
-    nowe: [...s.nowe, zmiany.umowiona],
+    kolejni: [],
+    wizyty: [...zmiany.wizyty, ...reszta],
+    zRozmowy: [...zmiany.zRozmowy, ...reszta.map((w) => w.id)],
+    nowe: [...s.nowe, pierwsza.id, ...reszta.map((w) => w.id)],
     // Pacjent wybrał inną drogę, więc dentysta nie musi już odpowiadać w sprawie godziny.
     prosby: s.prosby.filter((p) => p.typ !== "termin" || !otwarte([p]).length),
   });
-  powiadom(notatka, pilnosc, termin);
+  for (const w of [pierwsza, ...reszta]) powiadom(notatka, pilnosc, w.termin);
 }
 
 const podanyEmail = (s: Stan) => (toAdres(s.pola.email) ? s.pola.email.trim() : undefined);
@@ -460,11 +500,16 @@ export function potwierdzNumer(numer: string): boolean {
   return true;
 }
 
+/** Wizyty, z których pacjent wybiera tę do zmiany: na potwierdzony numer albo zapisane razem w tej rozmowie. */
+export const doWyboru = (s: Stan) => (s.zmiana?.numer ? wizytyNaNumer(s, s.zmiana.numer) : wizytyZRozmowy(s));
+
 export function wybierzWizyte(id: string) {
   const s = pobierz();
   const { zmiana } = s;
-  const wizyta = zmiana?.krok === "ktora" ? wizytyNaNumer(s, zmiana.numer).find((w) => w.id === id) : null;
+  const wizyta = zmiana?.krok === "ktora" ? doWyboru(s).find((w) => w.id === id) : null;
   if (!zmiana || !wizyta) return;
+  // Rodzina zapisana przed chwilą w tej rozmowie: numeru nie trzeba potwierdzać.
+  if (!zmiana.numer) return ustaw({ umowiona: wizyta.id, zmiana: zmiana.cel && { ...zmiana, krok: zmiana.cel } });
   ustaw({
     umowiona: wizyta.id,
     notatka: wizyta.notatka,
@@ -483,7 +528,8 @@ export function nieMamWizyty() {
 }
 
 export function zacznijZmiane(krok: Cel) {
-  if (pobierz().umowiona) ustaw({ termin: null, zmiana: { krok, cel: krok, numer: "" } });
+  const s = pobierz();
+  if (s.umowiona) ustaw({ termin: null, zmiana: { krok: wizytyZRozmowy(s).length > 1 ? "ktora" : krok, cel: krok, numer: "" } });
 }
 
 export function zostawWizyte() {
@@ -560,12 +606,11 @@ export function odpowiedzJakoDentysta(id: string, o: OdpowiedzDentysty) {
   if (!s.umowiona) void zapytaj();
 }
 
-/** Zaczyna od nowa. Zapisane wizyty zostają, a prośby bez odpowiedzi znikają razem z rozmową. */
+/** Zaczyna od nowa, z pustymi polami. Zapisane wizyty zostają, a prośby bez odpowiedzi znikają razem z rozmową. */
 export function odNowa() {
   zapytanie?.abort();
   zapytanie = null;
   kliknieta = null;
-  const { wizyty, nowe, ...s } = pobierz();
-  // Po załatwionej sprawie pola są puste. Inaczej numer, którym potwierdza się zmianę wizyty, stałby na ekranie.
-  ustaw({ ...START, wizyty, nowe, pola: zamknieta({ wizyty, nowe, ...s }) ? START.pola : s.pola });
+  const { wizyty, nowe } = pobierz();
+  ustaw({ ...START, wizyty, nowe });
 }

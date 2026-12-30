@@ -50,6 +50,8 @@ const WYJASNIA = /\b(?:i|oraz|jednak|tylko|nie|znaczy|czy|raczej|ob(?:a|ie|u))\b
 export function sprzecznosc(tekst: string): "góra czy dół" | "prawa czy lewa" | null {
   const t = uprosc(tekst);
   if (WYJASNIA.test(t)) return null;
+  // „Dolny górny, chyba ten na dole”: po sprzeczności padło jedno miejsce, więc pacjent sam ją wyjaśnił.
+  if ([/\b(?:gorn|gora\b|gorze\b|doln|dole\b|dol\b)/g, /\b(?:praw|lew)(?:a|y|o|ej|ym)\b/g].some((r) => (t.match(r) ?? []).length === 3)) return null;
   if (/\bgorn\w*|\bgora\b|\bgorze\b/.test(t) && /\bdoln\w*|\bdol(?:e|u)?\b/.test(t)) return "góra czy dół";
   return /\bpraw(?:a|y|o|ej|ym)\b/.test(t) && /\blew(?:a|y|o|ej|ym)\b/.test(t) ? "prawa czy lewa" : null;
 }
@@ -63,13 +65,43 @@ export function wiadomoOZebie(zab: string | null, ostatnia: string): OZebie {
   return { ktory: jest(KTORY, W_ZDANIU.ktory), szczeka: spor !== "góra czy dół" && jest(SZCZEKA, W_ZDANIU.szczeka), strona: spor !== "prawa czy lewa" && jest(STRONA, W_ZDANIU.strona) };
 }
 
+/** Po tylu pytaniach o ząb rozmowa robi się przesłuchaniem. */
+export const DOSC_PYTAN = 3;
+export const ilePytanOZab = (wiadomosci: { role: string; content: string }[]) =>
+  wiadomosci.filter((m) => m.role === "assistant" && /\bz[ae]b|przod|\btyl|\bgor|\bdol|stroni|najbardziej/.test(uprosc(pytanieOSprawe(m.content) ?? ""))).length;
+
+export const ilePytanOPowod = (wiadomosci: { role: string; content: string }[]) =>
+  wiadomosci.filter((m) => m.role === "assistant" && m.content.includes("?") && /z czym|\bbol|przeglad/.test(uprosc(m.content))).length;
+
+const LICZBY: [number, string][] = [[4, "czworo|czworg\\w*|czwork\\w*|czterech|cztery|4"], [3, "troje|trojg\\w*|trojk\\w*|trzech|trzy|3"], [2, "dwoje|dwojg\\w*|dwojk\\w*|dwoch|dwie|obu|oboje|obojga|2"]];
+const BLISCY = "(?:siebie|mnie|ja|syn\\w*|cork\\w*|maz|meza|zon[ae]|mam[ae]|tat[ae]|brat\\w*|siostr\\w*|dziecko)";
+/** „Mam dwoje dzieci, więc mogę tylko rano”: przychodzi jedna osoba. */
+const TYLKO_WZMIANKA = /\b(?:boli mnie|mnie boli|umowic sie|zapisac sie|dla siebie|nie mam z kim)\b/;
+const O_DZIECIACH = /\bdziec\w* (?:do|na)\b|zapisac (?:je|ich|dzieci|\w+ dzieci)|dla (?:nich|dzieci|\w+ dzieci)/;
+
+/** „Dwóch synów”, „trójka dzieci”, „siebie i męża”. Sama „trójka” to ząb, więc liczebnik musi stać obok osób. */
+export function ileOsob(tekst: string): number {
+  const t = uprosc(tekst);
+  if (/\bmam (?:\w+ )?\w+ (?:\w+ )?dziec/.test(t) && TYLKO_WZMIANKA.test(t) && !O_DZIECIACH.test(t)) return 1;
+  const ile = LICZBY.find(([, slowa]) => new RegExp(`\\b(?:${slowa}) (?:\\w+ )?(?:dziec|syn|cork|chlop|osob)|\\bnas (?:${slowa})\\b`).test(t))?.[0];
+  return ile ?? (new RegExp(`\\b${BLISCY} i ${BLISCY}\\b`).test(t) && /zapis|umow|przeglad|wizyt/.test(t) ? 2 : 1);
+}
+
+/** Kilkoro dzieci na przeglądzie to krótkie wizyty dziecięce od pierwszej wiadomości. Inaczej godziny zmieniałyby się po podaniu wieku. */
+export const rodzajDlaDzieci = (rodzaj: Rodzaj | null, tekst: string): Rodzaj | null =>
+  (rodzaj === null || rodzaj === "przeglad") && ileOsob(tekst) > 1 && /\b(?:dziec|syn|cork|chlop)/.test(uprosc(tekst)) ? "dziecko" : rodzaj;
+
+export const odmawiaPowodu = (odPacjenta: string[]) => odPacjenta.some((t) => /\bnie (?:powiem|chce (?:o tym )?(?:mowic|pisac))\b/.test(uprosc(t)));
+
 /** Podpowiedź dla modelu, żeby nie pytał drugi raz o to samo. Null, gdy o zębie nic jeszcze nie wiadomo. */
-export function stanZeba(rodzaj: Rodzaj | null, zab: string | null, ostatnia: string): string | null {
+export function stanZeba(rodzaj: Rodzaj | null, zab: string | null, ostatnia: string, pytano: number): string | null {
   const w = wiadomoOZebie(zab, ostatnia);
-  if ((rodzaj && !O_ZAB.includes(rodzaj)) || !Object.values(w).some(Boolean)) return null;
+  if ((rodzaj && !O_ZAB.includes(rodzaj)) || (!Object.values(w).some(Boolean) && pytano < DOSC_PYTAN)) return null;
+  const wszystko = w.ktory && w.szczeka && w.strona;
+  if (pytano >= DOSC_PYTAN && !wszystko) return "Ząb: było już dość pytań o niego, więc nie zadawaj następnego. Reszta okaże się na wizycie.";
   const spor = sprzecznosc(ostatnia);
   if (spor) return `Ząb: pacjent podał naraz dwa sprzeczne miejsca. Nie zgaduj, zapytaj krótko: ${spor}?`;
-  if (w.ktory && w.szczeka && w.strona) return "Ząb: wiadomo już wszystko. Nie pytaj o niego więcej, przejdź do godzin albo do danych.";
+  if (wszystko) return "Ząb: wiadomo już wszystko. Nie pytaj o niego więcej, przejdź do godzin albo do danych.";
   const brakuje = [!w.ktory && "bardziej z przodu czy z tyłu", !w.szczeka && "góra czy dół", !w.strona && "po której stronie"].filter(Boolean);
   const jest = [w.ktory && "który", w.szczeka && "góra czy dół", w.strona && "strona"].filter(Boolean);
   return `Ząb: wiadomo już ${jest.join(" i ")}, o to nie pytaj. Nie wiadomo: ${brakuje.join(" i ")}.`;

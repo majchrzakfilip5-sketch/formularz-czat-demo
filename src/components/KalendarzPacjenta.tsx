@@ -22,6 +22,7 @@ export function KalendarzPacjenta({ widoczny }: { widoczny: boolean }) {
   const klikalne = godzinyDoKlikania(stan);
 
   const wybrana: Przedzial | null = termin && { ...termin, koniec: termin.start + minuty };
+  const kolejne: Przedzial[] = termin ? stan.kolejni.map((k) => ({ ...k.termin, koniec: k.termin.start + minuty })) : [];
 
   // Widok sam przechodzi do dni, w których coś się dzieje, dopóki ktoś nie przełączy go ręcznie.
   const cel = termin ?? pasujace[0] ?? wizyta?.termin ?? null;
@@ -29,7 +30,7 @@ export function KalendarzPacjenta({ widoczny }: { widoczny: boolean }) {
   const zapis = wizyta ? `${wizyta.id}-${wizyta.termin.dzien}-${wizyta.termin.start}` : "";
   const [reczny, setReczny] = useState({ klucz: "", nr: 0 });
   const nr = reczny.klucz === klucz ? reczny.nr : t && cel ? numerWidoku(t, cel.dzien) : 0;
-  const widok = widokTygodnia(t, nr, [...wizyty.map(przedzialWizyty), ...(wybrana ? [wybrana] : [])]);
+  const widok = widokTygodnia(t, nr, [...wizyty.map(przedzialWizyty), ...(wybrana ? [wybrana] : []), ...kolejne]);
   const { dni } = widok;
   const widac = <T extends Termin>(lista: T[]) => lista.filter((x) => dni.includes(x.dzien));
 
@@ -64,7 +65,7 @@ export function KalendarzPacjenta({ widoczny }: { widoczny: boolean }) {
   }
 
   const pasuje = (w: Termin) => spelnia(warunki, w, minuty);
-  const podpowiedz = klikalne && wizyta ? "Proszę wybrać nową godzinę. Zielone są wolne." : wizyta ? "Umówiona wizyta jest zaznaczona na czarno." : null;
+  const podpowiedz = klikalne && wizyta ? "Proszę wybrać nową godzinę. Zielone są wolne." : wizyta ? (wizyty.length > 1 ? "Umówione wizyty są zaznaczone na czarno." : "Umówiona wizyta jest zaznaczona na czarno.") : null;
   const zostaly = saWarunki(warunki) && !termin && !wizyta && t !== null && widac(t.wolne).some(pasuje);
 
   return (
@@ -119,6 +120,11 @@ export function KalendarzPacjenta({ widoczny }: { widoczny: boolean }) {
           {wizyty.filter((w) => dni.includes(w.termin.dzien)).map((w) => (
             <Moja key={w.id} blada={w.id === wizyta?.id && wybrana !== null} ref={w.id === wizyta?.id ? zapisany : undefined} styl={miejsce(widok, w.termin, w.termin.start + w.minuty)} opis={`Umówiona wizyta: ${[opisTerminu(w.termin), w.imie, w.notatka.zab].filter(Boolean).join(", ")}`}>
               <Podpis imie={w.imie.split(" ")[0] || godzina(w.termin.start)} zab={zabKrotko(w.notatka.zab)} jednaLinia={w.minuty <= 30} />
+            </Moja>
+          ))}
+          {widac(kolejne).map((k) => (
+            <Moja key={`kolejna-${k.start}`} styl={miejsce(widok, k, k.koniec)} opis={`Wybrana godzina: ${opisTerminu(k)}`}>
+              <span className="font-medium tabular-nums">{godzina(k.start)}</span>
             </Moja>
           ))}
           {wybrana && dni.includes(wybrana.dzien) && (

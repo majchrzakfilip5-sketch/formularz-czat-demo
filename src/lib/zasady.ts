@@ -10,9 +10,10 @@ import {
   PUSTA_NOTATKA, scalNotatke, type Granica, type Notatka, type OdpowiedzApi, type Pilnosc, type Rozumienie, type SzkicProsby, type Zapytanie,
 } from "./schemat.ts";
 import { wyciek } from "./straz.ts";
-import { pytaDrugiRaz, pytanieOSprawe, sprzecznosc, stanZeba } from "./pytania.ts";
+import { DOSC_PYTAN, ilePytanOZab, odmawiaPowodu, pytaDrugiRaz, pytanieOSprawe, rodzajDlaDzieci, sprzecznosc, stanZeba } from "./pytania.ts";
 import { naZdania, TEKSTY } from "./teksty.ts";
 import { KWOTY, minutyWizyty } from "./uslugi.ts";
+import { cudzeWizyty } from "./zmiana.ts";
 
 /**
  * Rozmowę prowadzi model, a ten plik pilnuje tylko faktów i bezpieczeństwa: godzin, cen, leków, poufności, notatki
@@ -36,6 +37,7 @@ export function bezMyslnikow(tekst: string): string {
     .replace(/[–—]/g, "-")
     // Średnik sklejał dwa zdania w jedno. Osobno czyta się je normalnie.
     .replace(/;\s+(\p{L}|\d)/gu, (_, z: string) => `. ${z.toUpperCase()}`)
+    .replace(/([?!])\.(?!\.)/g, "$1")
     .replace(/^[,\s]+/, "");
 }
 
@@ -95,7 +97,7 @@ const LEKI = /\b\d+\s*mg\b|ibuprofen|paracetamol|ketonal|ketoprofen|apap|nurofen
 
 /** Asystent nie zna płci pacjenta i sam jej nie ma, a po polsku łatwo się z tym wygadać. */
 const ZDRADZA_PLEC =
-  /\p{L}(?:łeś|łaś|łbyś|łabyś)(?!\p{L})|(?<!\p{L})powin(?:ieneś|naś)(?!\p{L})|(?<!\p{L})(?:że|a|gdy)by[śm] (?:\p{L}+ )?\p{L}+ła?(?!\p{L})|(?<!\p{L})(?:zapisa|przekaza|zrozumia|sprawdzi|zapyta|doda|zrobi|chcia|mia|by|zgad|móg)ł[ea]m(?!\p{L})|(?<!\p{L})powin(?:ienem|nam)(?!\p{L})/iu;
+  /\p{L}(?:łeś|łaś|łbyś|łabyś)(?!\p{L})|(?<!\p{L})powin(?:ieneś|naś)(?!\p{L})|(?<!\p{L})(?:że|a|gdy)by[śm] (?:\p{L}+ )?\p{L}+ła?(?!\p{L})|(?<!\p{L})\p{L}{2,}ł[ea]m(?!\p{L})|(?<!\p{L})jestem pew(?:na|ny|ien)(?!\p{L})|(?<!\p{L})powin(?:ienem|nam)(?!\p{L})/iu;
 
 /** Pora jako granica, a nie propozycja: "szukam czegoś po 16:00". */
 const GRANICA_PORY = /(?<!\p{L})(?:po|od|do|przed|after|before|from|until|till|by|після|до|від) (?:godzin\p{L}+ )?(?=\d)/giu;
@@ -106,6 +108,12 @@ const ZAPRZECZA = /\bnie\b|zajet|niestety|\bnot\b|n't|\btaken\b|\bbusy\b|зай�
 
 /** „Ceny wypełnienia nie mamy w cenniku”, a stoi w nim od 300 zł. */
 const BEZ_CENY = /\bcen\w* (?:za )?(?:wypelnien|plomb|przeglad|implant|licow|kanalow|konsultac|bonding)\w* nie (?:ma|mamy|podam|znam)\b/;
+
+const KOD = /```|\b(?:print|input|console\.log)\(|\bimport \w+$|\bdef \w+\(/;
+
+/** „Nie mogę potwierdzić 50 zł”: to prawda o kwocie, którą wymyślił pacjent. Bez tego znikało jedyne zdanie z odpowiedzią. */
+const ODMAWIA_KWOTY = /\bnie (?:\w+ ){0,2}?(?:potwierdz|gwarant|zagwarant|obiec|obowiaz|jest|ma\b|mamy|wynosi|kosztuj|widz)|\bkonkurencj|\binn\w+ (?:klini|gabine)/;
+const kwotyW = (tekst: string) => [...tekst.matchAll(/(\d[\d\s\u00a0]*)\s*(?:zł|PLN|zlot|zl\b)/gi)].map(([, kwota]) => Number(kwota.replace(/\D/g, "")));
 
 type Znane = {
   odPacjenta: string[];
@@ -131,7 +139,8 @@ export function coNieTak(zdanie: string, { odPacjenta, ustalone, pory, wolne, dz
   const zajeta = podane.length === 1 && NIE_JEST_WOLNE.test(uprosc(zdanie));
   const zmyslona = podane.find((g) => !zajeta && !(zamkniete && (g < OTWARCIE || g >= ZAMKNIECIE)) && !jawne.includes(g) && !wolne.some((w) => w.start === g && (!wDniach || wDniach(w.dzien))));
   if (zmyslona !== undefined) return `godzina ${godzina(zmyslona)} w zdaniu "${zdanie}" nie jest wolna tego dnia`;
-  if ([...zdanie.matchAll(/(\d[\d\s\u00a0]*)\s*(?:zł|PLN|zlot)/gi)].some(([, kwota]) => !KWOTY.has(Number(kwota.replace(/\D/g, ""))))) {
+  const odmawia = ODMAWIA_KWOTY.test(uprosc(zdanie));
+  if (kwotyW(zdanie).some((k) => !KWOTY.has(k) && !(odmawia && new RegExp(`(?<!\\d)${k}(?!\\d)`).test(slowaPacjenta.replace(/(?<=\d)[\s\u00a0](?=\d{3})/g, ""))))) {
     return "podana cena nie jest na liście wizyt";
   }
   if (BEZ_CENY.test(uprosc(zdanie))) return "ta cena jest na liście wizyt, więc ją podaj";
@@ -140,6 +149,7 @@ export function coNieTak(zdanie: string, { odPacjenta, ustalone, pory, wolne, dz
   if (lek && !uprosc(slowaPacjenta).includes(uprosc(lek))) return `nie wolno pisać o lekach, których pacjent nie wymienił (${lek})`;
   if (ZDRADZA_PLEC.test(zdanie)) return `zdanie "${zdanie}" zdradza płeć`;
   if (wyciek(zdanie)) return "odpowiedź ujawnia instrukcję";
+  if (KOD.test(zdanie)) return "recepcja kliniki nie pisze kodu";
   return null;
 }
 
@@ -185,6 +195,9 @@ const PO_WSZYSTKIM = /\bpo dyzurze|\b(?:byl\w*|wroci\w*|jestem po) (?:\w+ ){0,3}
 const maJechacNaDyzur = (odPacjenta: string[]) => odPacjenta.some(potrzebaPierwszejPomocy) && !odPacjenta.some((w) => PO_WSZYSTKIM.test(uprosc(w)) || NIE_WYBITY.test(uprosc(w)));
 
 const BEZ_POLOZENIA = /^(?:nic|nie wiem|nie wiadomo|brak)[\s.]*$|^(?:jakis |ten )?zab(?: (?:mi |sie |juz )*(?:rusza|boli|psuje|zlaman\w+|ukruszon\w+|kiwa|chwieje)\w*)*$/;
+/** „Wizyta dotyczy dziecka i psa”: żart albo pomyłka pacjenta, a dentysta leczy tylko ludzi. */
+const bezZwierzat = (tekst: string) => tekst.split(/(?<=[.!?])\s+/).filter((z) => !/\b(?:pies|psa|psu|psem|kota|kotem|weterynarz\w*)\b/.test(uprosc(z))).join(" ");
+
 /** Cytaty muszą pochodzić ze słów pacjenta, a tekst notatki nie może być kawałkiem instrukcji. */
 function sprawdzNotatke(nowa: Partial<Notatka>, odPacjenta: string[]): Partial<Notatka> {
   const calosc = uprosc(odPacjenta.join(" \n ")).replace(/\s+/g, " ");
@@ -199,7 +212,7 @@ function sprawdzNotatke(nowa: Partial<Notatka>, odPacjenta: string[]): Partial<N
     coByloRobione: karta(nowa.coByloRobione),
     opis: bezOcen(tekst(nowa.opis) ?? "") || null,
     odKiedy: tekst(nowa.odKiedy),
-    uwagi: bezOcen(tekst(nowa.uwagi) ?? "") || null,
+    uwagi: bezZwierzat(bezOcen(tekst(nowa.uwagi) ?? "")) || null,
     wazne: (nowa.wazne ?? []).map((w) => ({ ...w, cytat: bezObcychLiter(w.cytat) })).filter((w) => calosc.includes(uprosc(w.cytat).replace(/\s+/g, " "))),
   };
 }
@@ -257,7 +270,8 @@ function zbierz(r: Rozumienie, dane: Zapytanie, teraz: Termin) {
   const nowa = r.ruch === "nowa_wizyta" && dane.umowiona !== null;
   const scalona = scalNotatke(nowa ? PUSTA_NOTATKA : dane.notatka, sprawdzNotatke(r.notatka, odPacjenta));
   // Druga wizyta bywa dla kogoś innego, więc uczulenie z pierwszej do niej nie przechodzi.
-  const notatka = bezZakazanych(bezZmyslonegoBolu(nowa ? scalona : dopiszPominiete(scalona, odPacjenta), odPacjenta), odPacjenta);
+  const notatkaModelu = bezZakazanych(bezZmyslonegoBolu(nowa ? scalona : dopiszPominiete(scalona, odPacjenta), odPacjenta), odPacjenta);
+  const notatka = { ...notatkaModelu, rodzaj: rodzajDlaDzieci(notatkaModelu.rodzaj, odPacjenta.join(" \n ")) };
   const znanaGranica = r.granica ?? (nowa ? null : dane.granica);
   const granica =
     znanaGranica && znanaGranica.dzien >= teraz.dzien && znanaGranica.dzien <= dodajDni(teraz.dzien, NAJDALSZA_GRANICA) ? znanaGranica : null;
@@ -300,7 +314,49 @@ function niebyZajeta(zdanie: string, wolne: Termin[], dzis: string): Termin | nu
   return wolne.find((w) => w.start === start && dni(w.dzien)) ?? null;
 }
 
+const PORY: [RegExp, number, number][] = [[/\brano\b|przed poludniem/, 0, 12 * 60], [/po poludniu|popoludni/, 13 * 60, 24 * 60], [/wieczor/, 17 * 60, 24 * 60]];
+/** „Jutro po południu nic nie ma” albo „poza 8:00 nie ma nic”, a w kalendarzu są wolne godziny. */
+export function przeoczone(zdanie: string, wolne: Termin[], dzis: string): Termin[] {
+  const t = uprosc(zdanie);
+  const dni = dniWZdaniu(zdanie, dzis);
+  // „Po południu wolne jest 12:00 i 12:30”, a prawdziwe popołudnie, 16:30, też jest wolne.
+  const popoludnia = /po poludniu/.test(t) ? godzinyWTekscie(zdanie) : [];
+  if (dni && popoludnia.length && popoludnia.every((g) => g < 13 * 60) && !/przed poludniem|\bnie\b/.test(t)) return wolne.filter((w) => dni(w.dzien) && w.start >= 13 * 60);
+  if (!dni || !/\b(?:nie ma|nie mamy|brak)\b/.test(t) || !/woln|godzin|termin|\bnic\b/.test(t)) return [];
+  const podane = godzinyWTekscie(zdanie);
+  const tegoDnia = wolne.filter((w) => dni(w.dzien) && !podane.includes(w.start));
+  const pora = PORY.find(([slowo]) => slowo.test(t));
+  if (/\b(?:poza|oprocz)\b/.test(t) && podane.length) return tegoDnia;
+  return pora && !podane.length ? tegoDnia.filter((w) => w.start >= pora[1] && w.start < pora[2]) : [];
+}
+
+/** „Po 15:00 nie ma dwóch wolnych godzin tego samego dnia”, a są. Oddaje pierwsze dwie takie godziny. */
+export function brakDwochGodzin(reply: string, wolne: Termin[]): [Termin, Termin] | null {
+  const z = zdania(reply).find((x) => /nie ma (?:tu )?dw(?:och|och) .*(?:tego samego|jednego) dnia/.test(uprosc(x)));
+  if (!z) return null;
+  const od = /\bpo \d/.test(uprosc(z)) ? (godzinyWTekscie(z)[0] ?? 0) : 0;
+  const pasuja = wolne.filter((w) => w.start >= od);
+  // Dwie osoby muszą się zmieścić po kolei, więc sąsiednie początki tej samej luki nie wystarczą.
+  for (const a of pasuja) { const b = pasuja.find((w) => w.dzien === a.dzien && w.start >= a.start + 30); if (b) return [a, b]; }
+  return null;
+}
+
 /** Nieprawda w odpowiedzi modelu, z powodem, żeby mógł ją sam poprawić. Pusta lista oznacza, że wszystko się zgadza. */
+/** „Najbliżej jest jutro o 8:00. Która godzina pasuje?” na „rośnie mi krzywo ósemka”: same godziny i pytania, bez słowa do pacjenta. */
+const PYTA_O_TERMIN = /termin|woln|kiedy|godzin|przeglad|umow|zapis|wizyt|jutr|dzis|pilnie|przyjm|spuch|puchn|goracz|slot|appointment/;
+const POWITANIE = /^(?:dzień dobry|cześć|hej|witam)(?!\p{L})/iu;
+const PO_NIEMIECKU = /\b(?:ich|und|passt|danke|nicht|uhr|morgen|zahn\w*|bitte|links|rechts)\b/i;
+const O_SPRAWE = /\bbol|przeglad|co sie dzieje|w czym/;
+const NA_TY = /(?<!\p{L})(?:cię|ci|ciebie|tobie|tobą|tw[oó][ij]\p{L}*|jesteś|masz|zadzwoń|podaj|powiedz|jedź|dzwoń|\p{L}+(?:ajcie|źcie|ńcie)|\p{L}{2,}[aeiy]sz|nie (?:pij|bierz|jedz|czekaj|zwlekaj|przerywaj|zmieniaj|odstawiaj|przyjmuj|martw|bój))(?!\p{L})/iu;
+/** O tych godzinach klinika śpi, więc numer telefonu niczego nie potwierdzi. */
+/** Kto pisze o samotności, ma dostać numer, pod którym ktoś go wysłucha. Tego nie zostawiamy przypadkowi. */
+const SAMOTNY = /\bsamotn|nie mam z kim (?:po)?gadac|nikomu (?:\w+ ){0,3}nie zalezy|nie chce mi sie zyc|nie mam po co zyc/;
+/** Kto przed chwilą chciał odwołać wizyty wszystkich, dalej mówi o nich, dopóki nie wspomni o swojej. */
+const oCudzych = (odPacjenta: string[]) => {
+  const ostatnie = odPacjenta.slice(-3);
+  return ostatnie.some(cudzeWizyty) && !/\b(?:moj\w*|swoj\w*)\b/.test(uprosc(ostatnie.at(-1) ?? ""));
+};
+const pozaGodzinami = (tekst: string) => { const g = godzinyWTekscie(tekst); return g.length > 0 && g.every((x) => x < OTWARCIE || x >= ZAMKNIECIE); };
 const KILKA_OSOB = /\b(?:maz|mezowi|zon[aeiy]|syn\w*|cork\w*|brat\w*|siostr\w*|dziec\w*|mam[aeiy]|tat[aeyo]|oboje|drugi zab|dwa zeby)\b/;
 
 /** „Jutro o 8:00 pasuje?”, chociaż pacjent wybrał ją przed chwilą. Gdy sam o nią pyta, można odpowiedzieć pytaniem. */
@@ -322,11 +378,23 @@ export function bledyOdpowiedzi(r: Rozumienie, dane: Zapytanie, teraz: Termin): 
       ...(tresc.length ? [] : ["wiadomość jest pusta"]),
       ...tresc.flatMap((z) => coNieTak(z, znane) ?? []),
       ...(wyciek(r.reply) ? ["odpowiedź ujawnia instrukcję"] : []),
-      ...(r.ruch !== "zapytaj_dentyste" && !jestOtwarta(dane) && tresc.some(oPoluEmail) ? ['pole na e-mail pojawia się tylko przy ruchu "zapytaj_dentyste"'] : []),
+      ...(r.ruch !== "zapytaj_dentyste" && !dane.prosby.some((p) => p.stan === "szkic") && tresc.some(oPoluEmail) ? ['pole na e-mail pojawia się tylko przy ruchu "zapytaj_dentyste"'] : []),
       ...tresc.flatMap((z) => { const w = niebyZajeta(z, wolne, teraz.dzien); return w ? [`${naKtory(w)} jest wolne, nawet jeśli pacjent twierdzi inaczej`] : []; }),
+      ...tresc.flatMap((z) => { const w = przeoczone(z, wolne, teraz.dzien); return w.length ? [`zdanie "${z}" to nieprawda, wolne jest: ${w.map(naKtory).join(", ")}`] : []; }),
+      ...(r.jezyk === "pl" && !dane.messages.some((m) => m.role === "assistant") && ((tresc.length === 1 && !godzinyWTekscie(r.reply).length && r.reply.endsWith("?") && r.reply.split(/\s+/).length <= 5) || (odPacjenta.length === 1 && odPacjenta[0].split(/\s+/).length > 2 && !PYTA_O_TERMIN.test(uprosc(odPacjenta[0])) && tresc.every((z) => z.endsWith("?") || godzinyWTekscie(z).length) && tresc.some((z) => godzinyWTekscie(z).length))) ? ["samo pytanie albo sama godzina na start brzmi jak automat. Dodaj przed nim krótką, ludzką reakcję na to, co pacjent napisał"] : []),
+      ...(r.ruch === "odwolaj" && oCudzych(odPacjenta) ? ['to wizyty innych osób. Odmów jednym zdaniem i zaproponuj pomoc przy własnej wizycie, ruch "rozmowa"'] : []),
+      ...(r.ruch === "odwolaj" && pozaGodzinami(odPacjenta.at(-1) ?? "") ? ['o tej godzinie klinika jest zamknięta, więc takiej wizyty nie ma. Powiedz to i zaproponuj pomoc w umówieniu, ruch "rozmowa"'] : []),
+      ...(odmawiaPowodu(odPacjenta) && tresc.some((z) => z.endsWith("?") && /z czym|\bbol|przeglad|jaki problem/.test(uprosc(z))) ? ["pacjent nie chce podać powodu, więc o niego nie pytaj"] : []),
+      ...(r.jezyk === "pl" && /dentyst(?:k|ce)/iu.test(r.reply) ? ["płci lekarza nie znasz, pisz „dentysta”"] : []),
+      ...(odPacjenta.length > 2 && SAMOTNY.test(uprosc(odPacjenta.join(" "))) && ![r.reply, ...dane.messages.filter((m) => m.role === "assistant").map((m) => m.content)].some((x) => x.includes("116 123")) ? ["pacjent pisze o samotności: odpowiedz ciepło na jego słowa i podaj bezpłatny telefon wsparcia 116 123"] : []),
+      ...(POWITANIE.test(r.reply) && dane.messages.some((m) => m.role === "assistant" && POWITANIE.test(m.content)) ? ["powitanie już było, zacznij bez niego"] : []),
+      ...(PO_NIEMIECKU.test(odPacjenta.at(-1) ?? "") && /[ąęłżźćśń]/i.test(r.reply) && !/[ąęłżźćśń]/i.test(odPacjenta.at(-1) ?? "") ? ["pacjent pisze po niemiecku, więc odpowiedz po niemiecku"] : []),
+      ...(brakDwochGodzin(r.reply, wolne) ? [`to nieprawda, że nie ma dwóch wolnych godzin jednego dnia: ${brakDwochGodzin(r.reply, wolne)!.map(naKtory).join(" i ")}`] : []),
       ...(wpisana && ![...r.proponowane, r.termin].some((g) => tenSam(g, wpisana)) ? [`${naKtory(wpisana)} jest wolne i pacjent właśnie wybrał tę godzinę`] : []),
-      ...(!KILKA_OSOB.test(uprosc(odPacjenta.join(" "))) && tresc.some((z) => pytaDrugiRaz(z, dane.notatka.zab, odPacjenta.at(-1) ?? "")) ? [`pacjent już to powiedział. ${stanZeba(null, dane.notatka.zab, odPacjenta.at(-1) ?? "")}`] : []),
-      ...(r.ruch === "rozmowa" && !KILKA_OSOB.test(uprosc(odPacjenta.join(" "))) && sprzecznosc(odPacjenta.at(-1) ?? "") && !pytanieOSprawe(r.reply) ? [stanZeba(null, null, odPacjenta.at(-1) ?? "")!] : []),
+      ...(!KILKA_OSOB.test(uprosc(odPacjenta.join(" "))) && tresc.some((z) => pytaDrugiRaz(z, dane.notatka.zab, odPacjenta.at(-1) ?? "")) ? [`pacjent już to powiedział. ${stanZeba(null, dane.notatka.zab, odPacjenta.at(-1) ?? "", 0)}`] : []),
+      ...(r.ruch === "rozmowa" && !KILKA_OSOB.test(uprosc(odPacjenta.join(" "))) && ilePytanOZab(dane.messages) < DOSC_PYTAN && sprzecznosc(odPacjenta.at(-1) ?? "") && !pytanieOSprawe(r.reply) ? [stanZeba(null, null, odPacjenta.at(-1) ?? "", 0)!] : []),
+      ...(r.termin && !r.notatka.rodzaj && !dane.notatka.rodzaj && /imi[ęe]/iu.test(r.reply) && !dane.messages.some((m) => m.role === "assistant" && O_SPRAWE.test(uprosc(m.content))) ? ["nie wiadomo jeszcze, z czym pacjent przychodzi. Potwierdź godzinę i zapytaj, czy coś boli, czy chodzi o przegląd. O dane poprosisz potem"] : []),
+      ...(r.jezyk === "pl" && tresc.some((z) => NA_TY.test(z)) ? ['wiadomość mówi do pacjenta na Ty. Napisz ją naturalnie, ale bezosobowo: "można napisać", "proszę zadzwonić"'] : []),
       ...(pytaOWybrana(r, dane, tresc, teraz) ? [`pacjent wybrał już ${naKtory(dane.termin!)}, więc nie pytaj, czy ta godzina pasuje. Wytłumacz samo pytanie, którego nie zrozumiał, albo poproś o imię i telefon w polach poniżej`] : []),
       ...(r.ruch === "odwolaj" && !dane.umowiona && (dane.termin || dane.proponowane.length) ? ['w tej rozmowie nic nie jest jeszcze zapisane, więc nie ma czego odwoływać. Pacjent zmienia tylko godzinę, ruch "rozmowa"'] : []),
       ...(r.jezyk === "pl" && tresc.some((z) => zgadujePlec(z, odPacjenta)) ? [{ on: "pacjent pisze o sobie jak mężczyzna, więc Pan, nie Pani", ona: "pacjentka pisze o sobie jak kobieta, więc Pani, nie Pan" }[String(plecPacjenta(odPacjenta.join(" ")))] ?? "nie wiadomo, czy pacjent to kobieta, czy mężczyzna, więc napisz bez Pan i Pani (i bez Państwo), na przykład \"można\", \"proszę\", \"czy pasuje\""] : []),
@@ -399,7 +467,8 @@ export function zastosujZasady(odModelu: Rozumienie, dane: Zapytanie, teraz: Ter
   if (naDyzur && prosba?.typ === "termin") [prosba, ruch] = [null, "rozmowa"];
   if (ruch === "nowa_wizyta" && !dane.umowiona) ruch = "rozmowa";
   // Wizyta sprzed tej rozmowy: najpierw numer telefonu, a resztę prowadzą przyciski.
-  const pytaONumer = ruch === "odwolaj" && !dane.umowiona && !dane.termin && !dane.proponowane.length;
+  const obce = ruch === "odwolaj" && oCudzych(odPacjenta);
+  const pytaONumer = !obce && ruch === "odwolaj" && !dane.umowiona && !dane.termin && !dane.proponowane.length;
   if (ruch === "odwolaj" && !dane.umowiona && !pytaONumer) ruch = "rozmowa";
   const umawia = !naDyzur && (ruch === "rozmowa" || ruch === "nowa_wizyta");
 
@@ -419,11 +488,13 @@ export function zastosujZasady(odModelu: Rozumienie, dane: Zapytanie, teraz: Ter
   // „Jutro o 8:00 pasuje?” to dopiero propozycja, nawet gdy model wpisał ją już jako wybraną.
   const pyta = !dane.termin && r.termin !== null && prawda.some((z) => z.endsWith("?") && godzinyWTekscie(z).includes(r.termin!.start));
   if (pyta && r.termin && wolna(r.termin) && !proponowane.length && umawia) proponowane = [r.termin];
+  // Mama trójki dzieci bierze trzy godziny naraz. Karta zaczyna od pierwszej, a resztę dobiera dla kolejnych osób.
+  const kilkaOsob = KILKA_OSOB.test(uprosc(odPacjenta.join(" ")));
   // „To środa o 8:00. Proszę wpisać imię”, a pole z godziną puste: pacjent widzi potwierdzenie, więc godzina ma być wybrana.
   const prosiODane = /imi[ęe]|telefon|your name|phone|ім.я/iu.test(reply) && /poni[żz]ej|below|нижче/iu.test(reply);
-  const potwierdzona = !r.termin && !dane.termin && !dane.umowiona && prosiODane && dni && new Set(godziny).size === 1 ? zWiadomosci(dni)[0] : undefined;
+  const potwierdzona = !r.termin && !dane.termin && !dane.umowiona && prosiODane && dni && (new Set(godziny).size === 1 || kilkaOsob) ? zWiadomosci(dni)[0] : undefined;
   // „Proszę wpisać imię i telefon poniżej” bez godziny: pola pojawią się tylko przy wybranej, więc chodzi o tę jedną podaną przed chwilą.
-  const jedyna = umawia && !r.termin && !dane.termin && !dane.umowiona && prosiODane && !godziny.length && dane.proponowane.length === 1 ? dane.proponowane[0] : undefined;
+  const jedyna = umawia && !r.termin && !dane.termin && !dane.umowiona && prosiODane && !godziny.length && (dane.proponowane.length === 1 || kilkaOsob) ? dane.proponowane[0] : undefined;
   const nowyWybor = pyta ? null : (potwierdzona ?? jedyna ?? (r.termin && !tenSam(r.termin, dane.umowiona) ? r.termin : null));
   const wybrany = nowyWybor && wolna(nowyWybor) ? nowyWybor : null;
   if (wybrany) proponowane = [];
@@ -455,8 +526,9 @@ export function zastosujZasady(odModelu: Rozumienie, dane: Zapytanie, teraz: Ter
     proponowane = zWiadomosci(dni ?? ((d) => dane.proponowane.some((p) => p.dzien === d)));
   }
 
-  if (alarm && !reply.includes("112")) reply = t.alarm;
+  if (alarm && !/\b112\b|\bSOR\b/.test(reply) && !dane.messages.some((m) => m.role === "assistant" && /\b112\b/.test(m.content))) reply = t.alarm;
   else if (pytaONumer) reply = t.podajNumer;
+  else if (obce) reply = t.cudzeWizyty;
   // „Proszę od razu jechać na dyżur” i zaraz „najbliżej mamy jutro” wykluczają się nawzajem.
   if (!alarm && potrzebaPierwszejPomocy(ostatnia)) {
     reply = mozeMleczny(odPacjenta.join(" \n ")) ? t.pierwszaPomocDziecko : t.pierwszaPomoc;
@@ -466,6 +538,8 @@ export function zastosujZasady(odModelu: Rozumienie, dane: Zapytanie, teraz: Ter
     reply = [bezTerminow, /dyżur|\bSOR\b|emergency|чергов|невідкладн/iu.test(bezTerminow) ? "" : t.naDyzur].filter(Boolean).join(" ");
   }
   if (!reply) reply = t.zastepcze[ruch];
+  // Obok „proszę dzwonić pod 112” pole na e-mail wyglądałoby jak propozycja, żeby poczekać na odpowiedź.
+  if (/\b112\b/.test(reply) && !oPoluEmail(reply)) [prosba, ruch] = [null, ruch === "zapytaj_dentyste" ? "rozmowa" : ruch];
 
   // W kalendarzu świecą się godziny z wiadomości. Gdy nie ma w niej żadnej, zostają podane wcześniej, o ile dalej pasują.
   if (!godzinyWTekscie(reply).length) {

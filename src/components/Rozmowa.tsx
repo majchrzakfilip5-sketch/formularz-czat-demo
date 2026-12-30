@@ -2,17 +2,17 @@
 
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
-import { opisTerminu, opisZBliska, terazWWarszawie } from "@/lib/kalendarz";
+import { dzienZBliska, godzina, opisTerminu, opisZBliska, terazWWarszawie } from "@/lib/kalendarz";
 import { toTelefon } from "@/lib/kontakt";
 import {
-  czekaNaOdpowiedz, czyRozmowa, ileOdPacjenta, karty, maDane, mojaWizyta, nieMamWizyty, odNowa, odwolajWizyte, pobierz, potwierdzNumer, przeniesWizyte,
-  przyPierwszejOdpowiedzi, sprobujPonownie, umowWizyte, useRozmowa, widacKalendarz, wizytyNaNumer, wpiszPole, wybierzWizyte, wyslij, wyslijProsbe, zacznijZmiane, zamknieta,
-  zostawWizyte,
+  czekaNaOdpowiedz, czyRozmowa, doWyboru, ileOdPacjenta, karty, maDane, mojaWizyta, nieMamWizyty, odNowa, odwolajWizyte, pobierz, potwierdzNumer, przeniesWizyte,
+  przyPierwszejOdpowiedzi, sprobujPonownie, umowWizyte, usunKolejnego, useRozmowa, widacKalendarz, wizytyZRozmowy, wpiszKolejnego, wpiszPole, wybierzWizyte, wyslij, wyslijProsbe, zacznijZmiane, zamknieta,
+  zostawWizyte, type Stan, type ZlePole,
 } from "@/lib/magazyn";
 import { LIMIT_WIADOMOSCI, LIMIT_ZNAKOW, type Wizyta, type WpisRozmowy } from "@/lib/schemat";
 import { zWielkiej } from "@/lib/teksty";
 import { USLUGI } from "@/lib/uslugi";
-import { losowyPacjent, tenPacjent, zmyslonyEmail } from "@/lib/zmysleni";
+import { losowyPacjent, tenPacjent, zmyslonaRodzina, zmyslonyEmail } from "@/lib/zmysleni";
 import { bezRuchu, czekaj, ID_POTWIERDZENIA, poczatekTekstu, swieza, zamienWRozmowe, type Poczatek } from "./przejscie";
 
 /** Puste pole samo pokazuje, co można w nim napisać. */
@@ -166,7 +166,7 @@ export function Rozmowa() {
         <div role="log" aria-live="polite" aria-label="Wiadomości" className="contents">
           {wiadomosci.map((w, i) =>
             i === ostatniZapis && wizyta ? (
-              <Potwierdzenie key={i} wizyta={wizyta} tekst={w.content} biezaca={i === biezaca} zmieniana={krok !== null} />
+              <Potwierdzenie key={i} wizyty={wiadomosci.findIndex((x) => x.role === "zapis") === i ? [wizyta, ...wizytyZRozmowy(stan).filter((x) => x !== wizyta)] : [wizyta]} tekst={w.content} biezaca={i === biezaca} zmieniana={krok !== null} />
             ) : (
               <Wiadomosc key={i} wpis={w} pierwsza={i === 0} biezaca={i === biezaca} />
             ),
@@ -224,7 +224,7 @@ export function Rozmowa() {
               className="czat-wybor"
               onClick={() => {
                 zacznijZmiane("termin");
-                if (waskiEkran()) doKalendarza();
+                if (pobierz().zmiana?.krok === "termin" && waskiEkran()) doKalendarza();
               }}
             >
               Zmień termin
@@ -349,7 +349,7 @@ const TylkoWDemo = ({ wstaw, co, children }: { wstaw?: () => void; co?: string; 
   </div>
 );
 
-type PoleProps = { nazwa: string; zle?: boolean; ref?: Ref<HTMLInputElement>; value: string; wpisano: (wartosc: string) => void } & Pick<React.ComponentProps<"input">, "type" | "inputMode" | "maxLength">;
+type PoleProps = { nazwa: string; zle?: boolean; ref?: Ref<HTMLInputElement>; value: string; wpisano: (wartosc: string) => void } & Pick<React.ComponentProps<"input">, "type" | "inputMode" | "maxLength"> & { "data-pole"?: ZlePole };
 
 const Pole = ({ nazwa, zle, wpisano, ...reszta }: PoleProps) => (
   <label className="czat-dana">
@@ -375,21 +375,22 @@ function PoleDanych({ pole, wpisano, ...reszta }: Omit<PoleProps, "value" | "wpi
 
 /** Imię i telefon dopiero tutaj, gdy godzina jest wybrana. Kto podał je już na czacie, ten tylko potwierdza. */
 function KartaKontaktu() {
-  const { pola, termin, czeka } = useRozmowa();
-  const [wpisuje, setWpisuje] = useState(() => !maDane(pobierz()));
-  const [blad, setBlad] = useState<"imie" | "telefon" | null>(null);
-  const imie = useRef<HTMLInputElement>(null);
-  const telefon = useRef<HTMLInputElement>(null);
+  const { pola, termin, czeka, kolejni, notatka } = useRozmowa();
+  const [podane, setPodane] = useState(() => maDane(pobierz()));
+  const [blad, setBlad] = useState<ZlePole | null>(null);
+  const ja = useRef<HTMLDivElement>(null);
   const popraw = () => setBlad(null);
+  const razem = kolejni.length > 0;
+  const wpisuje = razem || !podane;
   return (
     <KartaPol
-      guzik="Umów wizytę"
+      guzik={razem ? "Umów wszystkich" : "Umów wizytę"}
       zajete={czeka !== null}
-      blad={blad && (blad === "imie" ? "Proszę wpisać imię." : "Numer telefonu ma mieć 9 cyfr.")}
+      blad={blad && (blad.startsWith("telefon") ? "Numer telefonu ma mieć 9 cyfr." : razem ? "Proszę wpisać imię każdej osoby." : "Proszę wpisać imię.")}
       zapisz={() => {
         const zle = umowWizyte();
         setBlad(zle);
-        if (zle) (zle === "imie" ? imie : telefon).current?.focus();
+        if (zle) ja.current?.querySelector<HTMLInputElement>(`[data-pole="${zle}"]`)?.focus();
       }}
       pod={
         wpisuje && (
@@ -397,31 +398,77 @@ function KartaKontaktu() {
             co="Wstaw przykładowe dane"
             wstaw={() => {
               const p = tenPacjent(pobierz().wiadomosci[0]?.content);
-              wpiszPole("imie", p.imie);
+              const imiona = razem ? zmyslonaRodzina(kolejni.length + 1, notatka.rodzaj === "dziecko") : [p.imie];
+              wpiszPole("imie", imiona[0]);
               wpiszPole("telefon", p.telefon);
+              kolejni.forEach((k, i) => wpiszKolejnego(i, { imie: imiona[i + 1], telefon: k.telefon === null ? null : losowyPacjent().telefon }));
               popraw();
             }}
           />
         )
       }
     >
-      <h3 className="czat-karta-tytul">{termin && zWielkiej(opisZBliska(termin, terazWWarszawie().dzien))}</h3>
-      {wpisuje ? (
-        <>
+      <div ref={ja}>
+        <h3 className="czat-karta-tytul">
+          {termin && zWielkiej(razem ? `${dzienZBliska(termin, terazWWarszawie().dzien)}, ${kolejni.length + 1} osoby` : opisZBliska(termin, terazWWarszawie().dzien))}
+        </h3>
+        {!wpisuje ? (
+          <p className="mt-1 break-words text-cichy">
+            {pola.imie.trim()}, {pola.telefon.trim()}
+            <button type="button" className="odnosnik ml-3 text-sm text-tekst" onClick={() => setPodane(false)}>
+              Zmień
+            </button>
+          </p>
+        ) : !razem ? (
           <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
-            <PoleDanych ref={imie} nazwa="Imię" pole="imie" maxLength={40} zle={blad === "imie"} wpisano={popraw} />
-            <PoleDanych ref={telefon} nazwa="Telefon" pole="telefon" type="tel" inputMode="tel" maxLength={20} zle={blad === "telefon"} wpisano={popraw} />
+            <PoleDanych data-pole="imie" nazwa="Imię" pole="imie" maxLength={40} zle={blad === "imie"} wpisano={popraw} />
+            <PoleDanych data-pole="telefon" nazwa="Telefon" pole="telefon" type="tel" inputMode="tel" maxLength={20} zle={blad === "telefon"} wpisano={popraw} />
           </div>
-        </>
-      ) : (
-        <p className="mt-1 break-words text-cichy">
-          {pola.imie.trim()}, {pola.telefon.trim()}
-          <button type="button" className="odnosnik ml-3 text-sm text-tekst" onClick={() => setWpisuje(true)}>
-            Zmień
-          </button>
-        </p>
-      )}
+        ) : (
+          <div className="mt-3 grid gap-2.5">
+            <PoleDanych data-pole="imie" nazwa={`Imię osoby na ${termin && godzina(termin.start)}`} pole="imie" maxLength={40} zle={blad === "imie"} wpisano={popraw} />
+            {kolejni.map((k, i) => (
+              <KolejnaOsoba key={k.termin.start} nr={i} osoba={k} blad={blad} popraw={popraw} />
+            ))}
+            <PoleDanych data-pole="telefon" nazwa={kolejni.every((k) => k.telefon !== null) ? `Telefon osoby na ${termin && godzina(termin.start)}` : "Wspólny telefon"} pole="telefon" type="tel" inputMode="tel" maxLength={20} zle={blad === "telefon"} wpisano={popraw} />
+          </div>
+        )}
+      </div>
     </KartaPol>
+  );
+}
+
+/** Każda osoba ma swoje imię i godzinę. Telefon jest wspólny, dopóki ktoś nie poda dla niej innego. */
+function KolejnaOsoba({ nr, osoba, blad, popraw }: { nr: number; osoba: Stan["kolejni"][number]; blad: ZlePole | null; popraw: () => void }) {
+  const kiedy = godzina(osoba.termin.start);
+  const wpisz = (zmiana: Parameters<typeof wpiszKolejnego>[1]) => {
+    wpiszKolejnego(nr, zmiana);
+    popraw();
+  };
+  const wlasny = osoba.telefon !== null;
+  return (
+    <div className="grid gap-1.5">
+      <Pole data-pole={`imie-${nr}`} nazwa={`Imię osoby na ${kiedy}`} maxLength={40} value={osoba.imie} zle={blad === `imie-${nr}`} wpisano={(imie) => wpisz({ imie })} />
+      {wlasny && (
+        <Pole data-pole={`telefon-${nr}`} nazwa={`Telefon osoby na ${kiedy}`} type="tel" inputMode="tel" maxLength={20} value={osoba.telefon ?? ""} zle={blad === `telefon-${nr}`} wpisano={(telefon) => wpisz({ telefon })} />
+      )}
+      <p className="flex justify-between gap-4 text-sm">
+        <button type="button" className="odnosnik" aria-label={`${wlasny ? "Użyj wspólnego numeru" : "Użyj innego numeru"}, osoba na ${kiedy}`} onClick={() => wpisz({ telefon: wlasny ? null : "" })}>
+          {wlasny ? "Użyj wspólnego numeru" : "Użyj innego numeru"}
+        </button>
+        <button
+          type="button"
+          className="odnosnik"
+          aria-label={`Usuń osobę na ${kiedy}`}
+          onClick={() => {
+            usunKolejnego(nr);
+            popraw();
+          }}
+        >
+          Usuń osobę
+        </button>
+      </p>
+    </div>
   );
 }
 
@@ -500,11 +547,19 @@ function KtoraWizyta() {
   const [nowa] = useState(swieza);
   return (
     <div className={`czat-karta grid gap-2.5 ${nowa ? "czat-wchodzi" : ""}`}>
-      {wizytyNaNumer(stan, stan.zmiana?.numer ?? "").map((w) => (
-        <button key={w.id} type="button" className="czat-wybor justify-start text-left" onClick={() => wybierzWizyte(w.id)}>
-          {zWielkiej(opisTerminu(w.termin))}
+      {doWyboru(stan).map((w) => (
+        <button key={w.id} type="button" className="czat-wybor justify-start text-left" onClick={() => {
+            wybierzWizyte(w.id);
+            if (pobierz().zmiana?.krok === "termin" && waskiEkran()) doKalendarza();
+          }}>
+          {stan.zmiana?.numer ? zWielkiej(opisTerminu(w.termin)) : `${w.imie}, ${opisTerminu(w.termin)}`}
         </button>
       ))}
+      {!stan.zmiana?.numer && (
+        <button type="button" className="odnosnik w-fit text-sm" onClick={zostawWizyte}>
+          Zostaw bez zmian
+        </button>
+      )}
     </div>
   );
 }
@@ -555,13 +610,26 @@ function KartaZmiany({ wizyta }: { wizyta: Wizyta }) {
 }
 
 /** Zapisana wizyta w miejscu pól kontaktu. Notatkę z rozmowy widzi tylko dentysta, w panelu. */
-function Potwierdzenie({ wizyta, tekst, biezaca, zmieniana }: { wizyta: Wizyta; tekst: string; biezaca: boolean; zmieniana: boolean }) {
-  const dokad = [wizyta.telefon && `SMS-em na numer ${wizyta.telefon.replace(/ /g, "\u00a0")}`, wizyta.email && `e\u2011mailem na adres ${wizyta.email}`].filter(Boolean).join(" i ");
+function Potwierdzenie({ wizyty, tekst, biezaca, zmieniana }: { wizyty: Wizyta[]; tekst: string; biezaca: boolean; zmieniana: boolean }) {
+  const [wizyta] = wizyty;
+  const kolejno = [...wizyty].sort((a, b) => a.termin.start - b.termin.start);
+  const numery = [...new Set(wizyty.map((w) => w.telefon).filter(Boolean))].map((n) => n.replace(/ /g, "\u00a0"));
+  const dokad = [numery.length > 0 && `SMS-em na ${numery.length > 1 ? "numery" : "numer"} ${numery.join(", ")}`, wizyta.email && `e\u2011mailem na adres ${wizyta.email}`].filter(Boolean).join(" i ");
   return (
     <>
       <div id={ID_POTWIERDZENIA} data-biezaca={biezaca || undefined} className="czat-karta czat-zapisana">
         <h3 className="czat-karta-tytul">{tekst.replace(/ (we?|o) /g, " $1\u00a0")}</h3>
-        <p className="mt-1 break-words">{[wizyta.imie, wizyta.telefon].filter(Boolean).join(", ") || wizyta.email}</p>
+        {wizyty.length > 1 ? (
+          <ul className="mt-1">
+            {kolejno.map((w) => (
+              <li key={w.id} className="break-words">
+                <span className="tabular-nums">{godzina(w.termin.start)}</span> {w.imie}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-1 break-words">{[wizyta.imie, wizyta.telefon].filter(Boolean).join(", ") || wizyta.email}</p>
+        )}
         {!zmieniana && <p className="mt-3 break-words">{dokad && `Potwierdzenie wysłane ${dokad}. `}To wszystko, nic więcej nie trzeba robić.</p>}
       </div>
       {!zmieniana && (
