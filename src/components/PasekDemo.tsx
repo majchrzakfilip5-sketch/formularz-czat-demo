@@ -17,7 +17,7 @@ export function PasekDemo() {
   return (
     <nav aria-label="Strony demo" data-pasek className="sticky top-0 z-50 h-(--pasek) bg-pasek text-sm text-mgla">
       <div className="szer flex h-full items-end gap-1">
-        <p className="mr-4 self-center max-md:hidden">To jest demo:</p>
+        <p className="mr-4 self-center max-md:hidden">Demo: formularz, który zamienia się w&nbsp;czat</p>
         <Zakladka href={trwa ? "/#rozmowa" : "/"} aktywna={!naPanelu && !naKodzie} kolor="bg-scena text-na-scenie">
           <span className="max-sm:hidden">Strona kliniki</span>
           <span className="sm:hidden">Strona</span>

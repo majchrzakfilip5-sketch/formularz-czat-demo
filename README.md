@@ -1,6 +1,8 @@
-# Klinika
+# Demo: formularz, który zamienia się w czat
 
-Demo: strona zmyślonej kliniki stomatologicznej, na której zwykły formularz zamienia się w rozmowę z AI, a rozmowa kończy się wizytą w kalendarzu dentysty.
+Zwykły formularz po wysłaniu staje się rozmową z AI, a rozmowa kończy się wizytą w kalendarzu. Strona zmyślonej kliniki stomatologicznej jest tu tylko tłem.
+
+Na żywo: https://formularz-czat-demo.vercel.app
 
 ![Strona pacjenta: ząb z rentgenem pod kursorem, a pod nim czarny formularz z pytaniem „Co się dzieje?”](docs/strona.jpg)
 

@@ -3,7 +3,7 @@ import { LogoGitHub } from "@/components/LogoGitHub";
 import { USLUGI, type Rodzaj } from "@/lib/uslugi";
 
 export const metadata: Metadata = {
-  title: "Kod. Jak powstała strona kliniki",
+  title: "Kod. Jak działa formularz, który zamienia się w czat",
   description: "Jak GPT-6 Luna umawia wizyty, na kim była sprawdzana i co robi AI, a co zwykły kod.",
 };
 

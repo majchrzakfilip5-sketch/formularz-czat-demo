@@ -10,15 +10,15 @@ const hanken = Hanken_Grotesk({
 });
 
 const domena = process.env.VERCEL_PROJECT_PRODUCTION_URL;
-const title = "Klinika. Wizyta u dentysty umówiona w rozmowie";
+const title = "Demo: formularz, który zamienia się w czat";
 const description =
-  "Strona demonstracyjna zmyślonej kliniki stomatologicznej. Jedno pytanie, krótka rozmowa i wizyta w kalendarzu dentysty.";
+  "Zwykły formularz na stronie kliniki po wysłaniu zamienia się w rozmowę. GPT-6 Luna dopytuje o szczegóły i umawia wizytę w kalendarzu. Klinika jest zmyślona.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(domena ? `https://${domena}` : "http://localhost:3000"),
   title,
   description,
-  openGraph: { title, description, siteName: "Klinika", locale: "pl_PL", type: "website" },
+  openGraph: { title, description, siteName: "Formularz, który zamienia się w czat", locale: "pl_PL", type: "website" },
   twitter: { card: "summary_large_image" },
 };
 
